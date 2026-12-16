@@ -184,7 +184,7 @@ public class GameDetailActivity extends Activity {
         section("Profile z wcześniejszych tygodni");
         profile(away, data.optJSONObject("away"));
         profile(home, data.optJSONObject("home"));
-        content.addView(Ui.text(this, "Wskaźniki opisują zagrywki w bieżącym sezonie przed tą kolejką. Nie są bezpośrednim wyjaśnieniem, dlaczego model wskazał daną drużynę.", 12, Ui.MUTED, false));
+        content.addView(Ui.text(this, "Wskaźniki opisują zagrywki w bieżącym sezonie przed tą kolejką. Udane zagranie oznacza zdobycie co najmniej 40% potrzebnych jardów na 1. próbie, 60% na 2. lub 100% na 3. i 4. To opis stylu drużyn, a nie bezpośrednie wyjaśnienie decyzji modelu.", 12, Ui.MUTED, false));
     }
 
     private void profile(String club, JSONObject side) {
