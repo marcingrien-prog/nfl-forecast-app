@@ -4,6 +4,8 @@ Prywatna aplikacja Android wyświetlająca prognozy NFL. Przy otwarciu pobiera p
 
 Ekran główny pokazuje nadchodzące mecze sezonu regularnego i, gdy źródło publikuje konkretne pary, play-offów. Dotknięcie spotkania otwiera szczegóły: szanse obu drużyn, średnie prognozowanych punktów, osobne zakresy 80%, porównanie z bazowym Elo i opisowe profile zagrywek dostępnych przed prognozą. Ekran nazywa rundy play-offów i opisuje użyty tam model punktów. Logotypy drużyn są pobierane z ESPN CDN i zapisywane prywatnie na urządzeniu po pierwszym pobraniu. Bez wcześniejszego pobrania offline wyświetla się skrót drużyny. Logotypy nie są częścią danych na licencji nflverse.
 
+Od wersji 0.2.2 szczegóły meczu pokazują osobno szanse według Elo i modelu sytuacyjnego oraz ich wagę w prognozie końcowej, jeśli te pola są obecne w feedzie. Starsze zapisane prognozy nadal otwierają się bez tych dodatkowych danych.
+
 W zakładce Actions uruchom ręcznie `Build Android APK` tylko do testów. Po udanej kompilacji pobierz artefakt `nfl-forecast-lab-debug-apk`. To wersja podpisana kluczem debug runnera; kolejne kompilacje mogą mieć inny klucz, więc instalacja nowej wersji może wymagać odinstalowania poprzedniej. Do zwykłych aktualizacji używaj podpisanego wydania. Aplikacja wymaga Androida 8.0 lub nowszego.
 
 ## Wydania z trwałym podpisem
