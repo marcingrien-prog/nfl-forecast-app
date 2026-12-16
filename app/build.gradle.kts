@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NFL_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.2.1"
+        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.2.2"
     }
 
     val keystorePath = System.getenv("NFL_RELEASE_KEYSTORE")
