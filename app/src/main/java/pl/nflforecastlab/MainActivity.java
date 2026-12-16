@@ -5,118 +5,348 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.widget.Button;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.graphics.Typeface;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
-    private LinearLayout list;
-    private TextView heading;
-    private TextView results;
-    private EditText forecastUrl;
+    private static final String DEFAULT_FEED = "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/forecast.json";
+    private LinearLayout content;
+    private TextView status;
+    private LinearLayout navigation;
+    private JSONObject forecast;
+    private JSONArray recentGames = new JSONArray();
+    private int selectedTab = 0;
+    private boolean loading = false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 28, 24, 16);
-        root.setBackgroundColor(Color.rgb(248, 249, 251));
-        heading = new TextView(this);
-        heading.setTextSize(23);
-        heading.setTypeface(null, Typeface.BOLD);
-        heading.setTextColor(Color.rgb(20, 33, 54));
-        root.addView(heading);
-        TextView note = new TextView(this);
-        note.setText("Lokalne prognozy statystyczne • bez kursów i zakładów");
-        note.setTextSize(13);
-        note.setPadding(0, 4, 0, 12);
-        root.addView(note);
-        Button importButton = new Button(this);
-        importButton.setText("Wczytaj nowsze prognozy");
+        getWindow().setStatusBarColor(Ui.BG);
+        getWindow().setNavigationBarColor(Ui.BG);
+        try {
+            String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
+            if (saved == null) saved = read(getAssets().open("initial_forecasts.json"));
+            forecast = new JSONObject(saved);
+            recentGames = new JSONArray(getPreferences(MODE_PRIVATE).getString("recent_games", "[]"));
+        } catch (Exception ignored) { forecast = null; }
+        buildShell();
+        render();
+        refreshOnline();
+    }
+
+    private void buildShell() {
+        LinearLayout root = Ui.column(this);
+        root.setBackgroundColor(Ui.BG);
+        root.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), 0);
+        LinearLayout header = Ui.row(this);
+        TextView brand = Ui.text(this, "NFL  /  PROGNOZY", 18, Ui.WHITE, true);
+        brand.setLetterSpacing(0.08f);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView refresh = Ui.text(this, "↻", 30, Ui.MINT, false);
+        refresh.setGravity(Gravity.CENTER);
+        refresh.setContentDescription("Odśwież prognozy i wyniki");
+        refresh.setOnClickListener(v -> refreshOnline());
+        header.addView(refresh, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        root.addView(header);
+
+        status = Ui.text(this, "", 12, Ui.MUTED, false);
+        status.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
+        root.addView(status);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        content = Ui.column(this);
+        content.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 20));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        navigation = Ui.row(this);
+        navigation.setBackgroundColor(Ui.BG);
+        navigation.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 8));
+        root.addView(navigation);
+        setContentView(root);
+    }
+
+    private void render() {
+        content.removeAllViews();
+        renderNavigation();
+        if (selectedTab == 0) renderForecasts();
+        else if (selectedTab == 1) renderResults();
+        else renderInformation();
+        if (!loading) {
+            status.setText(forecast == null ? "Brak prognoz • połącz z internetem lub wczytaj plik" : "Prognozy z " + snapshotDate(forecast.optString("source_retrieved_utc")) + "  •  dostępne offline");
+        }
+    }
+
+    private void renderNavigation() {
+        navigation.removeAllViews();
+        String[] labels = {"Mecze", "Wyniki", "Informacje"};
+        for (int i = 0; i < labels.length; i++) {
+            final int tab = i;
+            LinearLayout holder = Ui.column(this);
+            holder.setGravity(Gravity.CENTER);
+            View marker = new View(this);
+            marker.setBackground(Ui.background(i == selectedTab ? Ui.MINT : Ui.BG, 4, this));
+            holder.addView(marker, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 3)));
+            Ui.gap(holder, this, 8);
+            TextView label = Ui.text(this, labels[i], 14, i == selectedTab ? Ui.MINT : Ui.MUTED, i == selectedTab);
+            label.setGravity(Gravity.CENTER);
+            holder.addView(label);
+            holder.setContentDescription(labels[i]);
+            holder.setOnClickListener(v -> { selectedTab = tab; render(); });
+            navigation.addView(holder, new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1));
+        }
+    }
+
+    private void renderForecasts() {
+        if (forecast == null) {
+            content.addView(Ui.text(this, "Nie ma jeszcze prognoz do wyświetlenia.", 17, Ui.WHITE, true));
+            return;
+        }
+        int season = forecast.optInt("season");
+        int week = forecast.optInt("week");
+        TextView eyebrow = Ui.text(this, "SEZON " + season + "  /  TYDZIEŃ " + week, 12, Ui.MINT, true);
+        eyebrow.setLetterSpacing(0.12f);
+        content.addView(eyebrow);
+        Ui.gap(content, this, 8);
+        content.addView(Ui.text(this, "Nadchodzące mecze", 28, Ui.WHITE, true));
+        Ui.gap(content, this, 18);
+        JSONArray games = forecast.optJSONArray("games");
+        if (games == null || games.length() == 0) {
+            content.addView(Ui.text(this, "Brak zaplanowanych spotkań w aktualnym pliku.", 15, Ui.MUTED, false));
+            return;
+        }
+        JSONObject first = games.optJSONObject(0);
+        if (first != null) addGameCard(first, true);
+        if (games.length() > 1) {
+            Ui.gap(content, this, 24);
+            content.addView(Ui.text(this, "Kolejne spotkania", 19, Ui.WHITE, true));
+            Ui.gap(content, this, 10);
+            for (int i = 1; i < games.length(); i++) {
+                JSONObject game = games.optJSONObject(i);
+                if (game != null) addGameCard(game, false);
+            }
+        }
+    }
+
+    private void addGameCard(JSONObject game, boolean featured) {
+        String away = game.optString("away_team");
+        String home = game.optString("home_team");
+        double pHome = game.optDouble("prob_home", 0.5);
+        double pAway = 1 - pHome;
+        LinearLayout card = Ui.column(this);
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, featured ? 18 : 14), Ui.dp(this, 16), Ui.dp(this, featured ? 18 : 14));
+        card.setBackground(Ui.outline(featured ? Ui.SURFACE : Ui.BG, featured ? Ui.MINT : Ui.SURFACE_ALT, this));
+        TextView date = Ui.text(this, (featured ? "NASTĘPNY MECZ  •  " : "") + gameDate(game.optString("gameday")), 12, featured ? Ui.MINT : Ui.MUTED, true);
+        date.setLetterSpacing(0.05f);
+        card.addView(date);
+        Ui.gap(card, this, featured ? 18 : 12);
+
+        LinearLayout teams = Ui.row(this);
+        teams.addView(teamBlock(away, true, featured), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView at = Ui.text(this, "@", 16, Ui.MUTED, false);
+        at.setGravity(Gravity.CENTER);
+        teams.addView(at, new LinearLayout.LayoutParams(Ui.dp(this, 28), -2));
+        teams.addView(teamBlock(home, false, featured), new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(teams);
+        Ui.gap(card, this, featured ? 18 : 12);
+
+        TextView scoreLabel = Ui.text(this, "PROGNOZA PUNKTÓW", 11, Ui.MUTED, true);
+        scoreLabel.setGravity(Gravity.CENTER);
+        card.addView(scoreLabel);
+        TextView score = Ui.text(this, String.format(Locale.US, "%.1f  –  %.1f", game.optDouble("away_points"), game.optDouble("home_points")), featured ? 32 : 24, Ui.WHITE, true);
+        score.setGravity(Gravity.CENTER);
+        card.addView(score);
+        Ui.gap(card, this, 12);
+        addProbabilityBar(card, pAway, pHome, away, home);
+        Ui.gap(card, this, featured ? 14 : 9);
+        TextView action = Ui.text(this, "Zobacz analizę meczu  ›", 13, Ui.MINT, true);
+        action.setGravity(Gravity.END);
+        card.addView(action);
+        card.setOnClickListener(v -> openGame(game));
+        card.setContentDescription("Analiza meczu " + away + " kontra " + home);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, 0, 0, Ui.dp(this, 11));
+        content.addView(card, params);
+    }
+
+    private LinearLayout teamBlock(String code, boolean left, boolean featured) {
+        LinearLayout block = Ui.column(this);
+        block.setGravity(left ? Gravity.START : Gravity.END);
+        ImageView logo = new ImageView(this);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        TextView fallback = Ui.text(this, code, featured ? 25 : 20, Ui.WHITE, true);
+        fallback.setGravity(Gravity.CENTER);
+        int side = Ui.dp(this, featured ? 58 : 40);
+        block.addView(logo, new LinearLayout.LayoutParams(side, side));
+        block.addView(fallback, new LinearLayout.LayoutParams(side, side));
+        TeamLogos.bind(this, logo, fallback, code);
+        TextView name = Ui.text(this, code, featured ? 23 : 19, Ui.WHITE, true);
+        block.addView(name);
+        return block;
+    }
+
+    private void addProbabilityBar(LinearLayout card, double pAway, double pHome, String away, String home) {
+        LinearLayout labels = Ui.row(this);
+        TextView left = Ui.text(this, String.format(Locale.US, "%s  %.1f%%", away, 100 * pAway), 13, Ui.MINT, true);
+        TextView right = Ui.text(this, String.format(Locale.US, "%.1f%%  %s", 100 * pHome, home), 13, Ui.CYAN, true);
+        right.setGravity(Gravity.END);
+        labels.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        labels.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(labels);
+        Ui.gap(card, this, 6);
+        LinearLayout bar = Ui.row(this);
+        View awaySide = new View(this);
+        awaySide.setBackground(Ui.background(Ui.MINT, 4, this));
+        View homeSide = new View(this);
+        homeSide.setBackground(Ui.background(Ui.CYAN, 4, this));
+        bar.addView(awaySide, new LinearLayout.LayoutParams(0, Ui.dp(this, 7), (float) Math.max(0.01, pAway)));
+        bar.addView(homeSide, new LinearLayout.LayoutParams(0, Ui.dp(this, 7), (float) Math.max(0.01, pHome)));
+        card.addView(bar);
+        Ui.gap(card, this, 5);
+        card.addView(Ui.text(this, "Prawdopodobieństwo zwycięstwa według modelu", 11, Ui.MUTED, false));
+    }
+
+    private void openGame(JSONObject game) {
+        Intent intent = new Intent(this, GameDetailActivity.class);
+        JSONObject detail;
+        try {
+            detail = new JSONObject(game.toString());
+            if (!detail.has("season")) detail.put("season", forecast.optInt("season"));
+            if (!detail.has("week")) detail.put("week", forecast.optInt("week"));
+        } catch (Exception ignored) { detail = game; }
+        intent.putExtra("game", detail.toString());
+        intent.putExtra("snapshot", forecast.optString("source_retrieved_utc"));
+        startActivity(intent);
+    }
+
+    private void renderResults() {
+        content.addView(Ui.text(this, "Ostatnie wyniki", 28, Ui.WHITE, true));
+        Ui.gap(content, this, 6);
+        content.addView(Ui.text(this, "Zakończone mecze sezonu zasadniczego", 13, Ui.MUTED, false));
+        Ui.gap(content, this, 18);
+        if (recentGames.length() == 0) {
+            content.addView(Ui.text(this, "Wyniki pojawią się po synchronizacji.", 15, Ui.MUTED, false));
+            return;
+        }
+        for (int i = 0; i < recentGames.length(); i++) {
+            JSONObject row = recentGames.optJSONObject(i);
+            if (row == null) continue;
+            LinearLayout item = Ui.column(this);
+            item.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14));
+            item.setBackground(Ui.background(Ui.SURFACE, 16, this));
+            item.addView(Ui.text(this, gameDate(row.optString("gameday")), 12, Ui.MUTED, false));
+            Ui.gap(item, this, 7);
+            String line = row.optString("away_team") + " " + row.optString("away_score") + "  –  " + row.optString("home_score") + " " + row.optString("home_team");
+            item.addView(Ui.text(this, line, 20, Ui.WHITE, true));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(0, 0, 0, Ui.dp(this, 10));
+            content.addView(item, params);
+        }
+    }
+
+    private void renderInformation() {
+        content.addView(Ui.text(this, "O aplikacji", 28, Ui.WHITE, true));
+        Ui.gap(content, this, 15);
+        content.addView(Ui.text(this, "Statystyczne prognozy spotkań NFL. Bez kursów, zakładów i kont użytkowników.", 16, Ui.WHITE, false));
+        Ui.gap(content, this, 20);
+        infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
+        infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
+        infoLine("Modele", "Elo + sytuacyjny model zwycięzcy; model punktów Ridge");
+        infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
+        Ui.gap(content, this, 16);
+        TextView importButton = Ui.text(this, "Wczytaj plik prognoz JSON", 15, Ui.MINT, true);
+        importButton.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         importButton.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/json");
             startActivityForResult(intent, PICK_FILE);
         });
-        root.addView(importButton);
-        forecastUrl = new EditText(this);
-        forecastUrl.setSingleLine(true);
-        forecastUrl.setHint("Adres HTTPS prognoz JSON (opcjonalny)");
-        forecastUrl.setText(getPreferences(MODE_PRIVATE).getString("forecast_url", "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/forecast.json"));
-        root.addView(forecastUrl);
-        Button refreshButton = new Button(this);
-        refreshButton.setText("Odśwież wyniki i prognozy");
-        refreshButton.setOnClickListener(v -> refreshOnline());
-        root.addView(refreshButton);
-        results = new TextView(this);
-        results.setTextSize(12);
-        results.setPadding(0, 4, 0, 8);
-        root.addView(results);
-        ScrollView scroll = new ScrollView(this);
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
-        results.setText(getPreferences(MODE_PRIVATE).getString("recent_results", "Wyniki: użyj odświeżania, gdy masz internet."));
-        try {
-            String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
-            if (saved == null) {
-                saved = read(getAssets().open("initial_forecasts.json"));
-            }
-            show(new JSONObject(saved));
-        } catch (Exception e) {
-            heading.setText("Brak prognoz");
-            addText(list, "Wczytaj plik JSON wyeksportowany z projektu.", 16, false);
-        }
-        refreshOnline();
+        content.addView(importButton);
+        TextView endpointButton = Ui.text(this, "Zmień adres feedu", 15, Ui.MUTED, false);
+        endpointButton.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        endpointButton.setOnClickListener(v -> editEndpoint());
+        content.addView(endpointButton);
+    }
+
+    private void infoLine(String title, String value) {
+        content.addView(Ui.text(this, title.toUpperCase(Locale.ROOT), 11, Ui.MINT, true));
+        Ui.gap(content, this, 4);
+        content.addView(Ui.text(this, value, 15, Ui.WHITE, false));
+        Ui.gap(content, this, 16);
+        Ui.divider(content, this);
+        Ui.gap(content, this, 16);
+    }
+
+    private void editEndpoint() {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setText(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED));
+        new android.app.AlertDialog.Builder(this).setTitle("Adres prognoz HTTPS")
+                .setView(field).setNegativeButton("Anuluj", null)
+                .setPositiveButton("Zapisz", (dialog, which) -> {
+                    String value = field.getText().toString().trim();
+                    if (!value.startsWith("https://")) { status.setText("Adres musi zaczynać się od HTTPS"); return; }
+                    getPreferences(MODE_PRIVATE).edit().putString("forecast_url", value).apply();
+                    refreshOnline();
+                }).show();
     }
 
     private void refreshOnline() {
-        final String endpoint = forecastUrl.getText().toString().trim();
-        getPreferences(MODE_PRIVATE).edit().putString("forecast_url", endpoint).apply();
-        results.setText("Pobieranie publicznych wyników…");
+        if (loading) return;
+        loading = true;
+        status.setText("Synchronizacja prognoz i wyników…");
+        final String endpoint = getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED);
         new Thread(() -> {
+            boolean forecastOk = false;
+            boolean resultsOk = false;
+            try {
+                if (!endpoint.startsWith("https://")) throw new Exception("Adres prognoz musi używać HTTPS");
+                String json = download(endpoint);
+                JSONObject next = new JSONObject(json);
+                if (next.optInt("schema_version", 0) < 1 || next.optInt("schema_version", 0) > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy plik prognoz");
+                forecastOk = true;
+                getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
+                runOnUiThread(() -> { forecast = next; render(); });
+            } catch (Exception ignored) { }
             try {
                 String csv = download("https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv");
-                String recent = recentResults(csv);
-                runOnUiThread(() -> {
-                    results.setText(recent);
-                    getPreferences(MODE_PRIVATE).edit().putString("recent_results", recent).apply();
-                });
-                if (!endpoint.isEmpty()) {
-                    if (!endpoint.startsWith("https://")) throw new Exception("Adres prognoz musi używać HTTPS");
-                    String json = download(endpoint);
-                    JSONObject payload = new JSONObject(json);
-                    if (payload.getInt("schema_version") != 1 || payload.getJSONArray("games").length() == 0) throw new Exception("Nieprawidłowy plik prognoz");
-                    runOnUiThread(() -> {
-                        try {
-                            show(payload);
-                            getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
-                        } catch (Exception e) { results.setText("Błąd prezentacji prognoz: " + e.getMessage()); }
-                    });
-                }
-            } catch (Exception e) {
-                runOnUiThread(() -> results.setText("Odświeżanie nie powiodło się: " + e.getMessage()));
-            }
+                JSONArray nextResults = parseResults(csv);
+                resultsOk = true;
+                getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
+                runOnUiThread(() -> { recentGames = nextResults; if (selectedTab == 1) render(); });
+            } catch (Exception ignored) { }
+            final boolean allOk = forecastOk && resultsOk;
+            final boolean anyOk = forecastOk || resultsOk;
+            runOnUiThread(() -> {
+                loading = false;
+                render();
+                if (!allOk) status.setText(anyOk ? "Część danych zaktualizowana • pozostałe z pamięci" : "Offline • wyświetlam ostatnie zapisane dane");
+            });
         }).start();
     }
 
@@ -124,11 +354,20 @@ public class MainActivity extends Activity {
         HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.1");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.2");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());
         } finally { conn.disconnect(); }
+    }
+
+    private String read(InputStream input) throws Exception {
+        try (InputStream stream = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = stream.read(buffer)) != -1) out.write(buffer, 0, count);
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
     }
 
     private ArrayList<String> csvFields(String line) {
@@ -147,32 +386,30 @@ public class MainActivity extends Activity {
         return fields;
     }
 
-    private String recentResults(String csv) throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(new java.io.ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
-        ArrayList<String> header = csvFields(reader.readLine().replace("\uFEFF", ""));
+    private JSONArray parseResults(String csv) throws Exception {
+        String[] lines = csv.replace("\uFEFF", "").split("\r?\n");
+        ArrayList<String> header = csvFields(lines[0]);
         Map<String, Integer> index = new HashMap<>();
         for (int i = 0; i < header.size(); i++) index.put(header.get(i), i);
-        String[] required = {"season", "game_type", "week", "gameday", "home_team", "away_team", "home_score", "away_score"};
-        for (String key : required) if (!index.containsKey(key)) throw new Exception("Brak kolumny " + key);
-        int newestSeason = 0;
-        ArrayList<ArrayList<String>> completed = new ArrayList<>();
-        String line;
-        while ((line = reader.readLine()) != null) {
-            ArrayList<String> row = csvFields(line);
-            if (row.size() <= index.get("away_score") || !"REG".equals(row.get(index.get("game_type")))) continue;
-            int season = Integer.parseInt(row.get(index.get("season")));
+        String[] columns = {"season", "game_type", "gameday", "home_team", "away_team", "home_score", "away_score"};
+        for (String column : columns) if (!index.containsKey(column)) throw new Exception("Brak kolumny " + column);
+        ArrayList<JSONObject> rows = new ArrayList<>();
+        int latestSeason = 0;
+        for (int i = 1; i < lines.length; i++) {
+            ArrayList<String> row = csvFields(lines[i]);
+            if (row.size() < header.size() || !"REG".equals(row.get(index.get("game_type")))) continue;
             if (row.get(index.get("home_score")).isEmpty() || row.get(index.get("away_score")).isEmpty()) continue;
-            if (season > newestSeason) { newestSeason = season; completed.clear(); }
-            if (season == newestSeason) completed.add(row);
+            int season = Integer.parseInt(row.get(index.get("season")));
+            if (season > latestSeason) { latestSeason = season; rows.clear(); }
+            if (season != latestSeason) continue;
+            JSONObject item = new JSONObject();
+            for (String column : columns) item.put(column, row.get(index.get(column)));
+            rows.add(item);
         }
-        completed.sort((a, b) -> b.get(index.get("gameday")).compareTo(a.get(index.get("gameday"))));
-        StringBuilder out = new StringBuilder("Ostatnie wyniki sezonu " + newestSeason + ": ");
-        for (int i = 0; i < Math.min(3, completed.size()); i++) {
-            ArrayList<String> row = completed.get(i);
-            if (i > 0) out.append("  |  ");
-            out.append(row.get(index.get("away_team"))).append(" ").append(row.get(index.get("away_score"))).append(":").append(row.get(index.get("home_score"))).append(" ").append(row.get(index.get("home_team")));
-        }
-        return out.toString();
+        Collections.sort(rows, (a, b) -> b.optString("gameday").compareTo(a.optString("gameday")));
+        JSONArray recent = new JSONArray();
+        for (int i = 0; i < Math.min(12, rows.size()); i++) recent.put(rows.get(i));
+        return recent;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -180,57 +417,27 @@ public class MainActivity extends Activity {
         if (requestCode != PICK_FILE || resultCode != RESULT_OK || data == null) return;
         try {
             Uri uri = data.getData();
-            String json = read(getContentResolver().openInputStream(uri));
-            JSONObject payload = new JSONObject(json);
-            if (payload.getInt("schema_version") != 1 || payload.getJSONArray("games").length() == 0) throw new Exception("Nieprawidłowy format");
-            show(payload);
-            getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
-        } catch (Exception e) {
-            heading.setText("Błąd importu: " + e.getMessage());
-        }
+            JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
+            if (next.optInt("schema_version") < 1 || next.optInt("schema_version") > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy format");
+            forecast = next;
+            getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).apply();
+            selectedTab = 0;
+            render();
+        } catch (Exception e) { status.setText("Błąd importu: " + e.getMessage()); }
     }
 
-    private String read(InputStream input) throws Exception {
-        try (InputStream stream = input; ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            return bytes.toString(StandardCharsets.UTF_8.name());
-        }
+    static String gameDate(String iso) {
+        try {
+            LocalDate date = LocalDate.parse(iso);
+            return date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", new Locale("pl", "PL")));
+        } catch (Exception ignored) { return iso; }
     }
 
-    private TextView addText(LinearLayout parent, String text, int size, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(size);
-        view.setTextColor(Color.rgb(20, 33, 54));
-        view.setPadding(0, 3, 0, 3);
-        if (bold) view.setTypeface(null, Typeface.BOLD);
-        parent.addView(view);
-        return view;
-    }
-
-    private void show(JSONObject payload) throws Exception {
-        int season = payload.getInt("season");
-        int week = payload.getInt("week");
-        JSONArray games = payload.getJSONArray("games");
-        heading.setText("NFL • sezon " + season + " • tydzień " + week);
-        list.removeAllViews();
-        addText(list, "Migawka: " + payload.optString("source_retrieved_utc"), 12, false);
-        addText(list, "Dane: nflverse, https://github.com/nflverse/nflverse-data (CC BY 4.0). Prognozy i wskaźniki wyliczone lokalnie.", 12, false);
-        for (int i = 0; i < games.length(); i++) {
-            JSONObject game = games.getJSONObject(i);
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(16, 14, 16, 14);
-            card.setBackgroundColor(Color.WHITE);
-            LinearLayout.LayoutParams margin = new LinearLayout.LayoutParams(-1, -2);
-            margin.setMargins(0, 10, 0, 2);
-            list.addView(card, margin);
-            addText(card, game.getString("away_team") + " @ " + game.getString("home_team") + "  •  " + game.getString("gameday"), 17, true);
-            addText(card, String.format(Locale.US, "Wygrana gospodarzy: %.1f%%", 100 * game.getDouble("prob_home")), 16, false);
-            addText(card, String.format(Locale.US, "Punkty: %s %.1f  —  %s %.1f", game.getString("away_team"), game.getDouble("away_points"), game.getString("home_team"), game.getDouble("home_points")), 14, false);
-            addText(card, String.format(Locale.US, "Zakres 80%%: goście %.0f–%.0f, gospodarze %.0f–%.0f", game.getDouble("away_points_80_low"), game.getDouble("away_points_80_high"), game.getDouble("home_points_80_low"), game.getDouble("home_points_80_high")), 12, false);
-        }
+    static String snapshotDate(String iso) {
+        try {
+            Instant instant = Instant.parse(iso);
+            return DateTimeFormatter.ofPattern("d MMM, HH:mm", new Locale("pl", "PL")).withZone(ZoneId.of("Europe/Warsaw")).format(instant);
+        } catch (Exception ignored) { return "nieznanej daty"; }
     }
 }
+
