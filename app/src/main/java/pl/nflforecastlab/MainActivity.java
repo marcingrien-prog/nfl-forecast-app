@@ -128,13 +128,17 @@ public class MainActivity extends Activity {
         }
         int season = forecast.optInt("season");
         int week = forecast.optInt("week");
-        TextView eyebrow = Ui.text(this, "SEZON " + season + "  /  TYDZIEŃ " + week, 12, Ui.MINT, true);
+        JSONArray listedGames = forecast.optJSONArray("games");
+        JSONObject firstGame = listedGames == null ? null : listedGames.optJSONObject(0);
+        String round = firstGame == null ? "" : firstGame.optString("game_type");
+        String phase = playoffLabel(round);
+        TextView eyebrow = Ui.text(this, "SEZON " + season + "  /  " + (phase.isEmpty() ? "TYDZIEŃ " + week : phase.toUpperCase(new Locale("pl", "PL"))), 12, Ui.MINT, true);
         eyebrow.setLetterSpacing(0.12f);
         content.addView(eyebrow);
         Ui.gap(content, this, 8);
         content.addView(Ui.text(this, "Nadchodzące mecze", 28, Ui.WHITE, true));
         Ui.gap(content, this, 18);
-        JSONArray games = forecast.optJSONArray("games");
+        JSONArray games = listedGames;
         if (games == null || games.length() == 0) {
             content.addView(Ui.text(this, "Brak zaplanowanych spotkań w aktualnym pliku.", 15, Ui.MUTED, false));
             return;
@@ -167,6 +171,14 @@ public class MainActivity extends Activity {
             LocalDate day = LocalDate.parse(game.optString("gameday"));
             return !day.isBefore(LocalDate.now(ZoneId.of("Europe/Warsaw")).minusDays(1));
         } catch (Exception ignored) { return true; }
+    }
+
+    public static String playoffLabel(String type) {
+        if ("WC".equals(type)) return "Dzika karta";
+        if ("DIV".equals(type)) return "Runda dywizyjna";
+        if ("CON".equals(type)) return "Finał konferencji";
+        if ("SB".equals(type)) return "Super Bowl";
+        return "";
     }
 
     private void addGameCard(JSONObject game, boolean featured) {
@@ -415,7 +427,9 @@ public class MainActivity extends Activity {
         int latestSeason = 0;
         for (int i = 1; i < lines.length; i++) {
             ArrayList<String> row = csvFields(lines[i]);
-            if (row.size() < header.size() || !"REG".equals(row.get(index.get("game_type")))) continue;
+            if (row.size() < header.size()) continue;
+            String type = row.get(index.get("game_type"));
+            if (!"REG".equals(type) && !"WC".equals(type) && !"DIV".equals(type) && !"CON".equals(type) && !"SB".equals(type)) continue;
             if (row.get(index.get("home_score")).isEmpty() || row.get(index.get("away_score")).isEmpty()) continue;
             int season = Integer.parseInt(row.get(index.get("season")));
             if (season > latestSeason) { latestSeason = season; rows.clear(); }
