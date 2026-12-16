@@ -18,9 +18,10 @@ android {
     if (!keystorePath.isNullOrBlank()) {
         val privateRelease = signingConfigs.create("privateRelease") {
             storeFile = file(keystorePath)
-            storePassword = System.getenv("NFL_STORE_PASSWORD") ?: error("Missing NFL_STORE_PASSWORD")
-            keyAlias = System.getenv("NFL_KEY_ALIAS") ?: error("Missing NFL_KEY_ALIAS")
-            keyPassword = System.getenv("NFL_KEY_PASSWORD") ?: error("Missing NFL_KEY_PASSWORD")
+            val password = System.getenv("NFL_SIGNING_PASSWORD") ?: error("Missing NFL_SIGNING_PASSWORD")
+            storePassword = password
+            keyAlias = "nflforecast"
+            keyPassword = password
         }
         buildTypes.getByName("release").signingConfig = privateRelease
     }
