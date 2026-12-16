@@ -22,13 +22,3 @@ jobs:
         with:
           name: nfl-forecast-lab-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Export APK for direct delivery
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          mkdir -p builds
-          base64 -w 0 app/build/outputs/apk/debug/app-debug.apk > builds/app-debug.apk.b64
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git add builds/app-debug.apk.b64
-          git commit -m "Export debug APK for direct delivery"
-          git push
