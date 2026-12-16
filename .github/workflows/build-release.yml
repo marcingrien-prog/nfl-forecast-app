@@ -1,0 +1,39 @@
+name: Build signed private release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Restore private signing key
+        env:
+          NFL_KEYSTORE_B64: ${{ secrets.NFL_KEYSTORE_B64 }}
+        run: |
+          test -n "$NFL_KEYSTORE_B64" || { echo 'Missing NFL_KEYSTORE_B64 repository secret'; exit 1; }
+          umask 077
+          printf '%s' "$NFL_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/nfl-release.jks"
+          echo "NFL_RELEASE_KEYSTORE=$RUNNER_TEMP/nfl-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        env:
+          NFL_STORE_PASSWORD: ${{ secrets.NFL_STORE_PASSWORD }}
+          NFL_KEY_ALIAS: ${{ secrets.NFL_KEY_ALIAS }}
+          NFL_KEY_PASSWORD: ${{ secrets.NFL_KEY_PASSWORD }}
+          NFL_VERSION_CODE: ${{ github.run_number }}
+          NFL_VERSION_NAME: 0.2.0
+        run: gradle --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nfl-forecast-private-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
