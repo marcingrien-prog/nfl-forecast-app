@@ -30,6 +30,13 @@ jobs:
           NFL_VERSION_CODE: ${{ github.run_number }}
           NFL_VERSION_NAME: 0.2.0
         run: gradle --no-daemon assembleRelease
+      - name: Verify release signature
+        run: |
+          apk="app/build/outputs/apk/release/app-release.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
+          grep -qi '08741d8a67fe660a696c81728b879111b11eb44280e13787059904e1861fe820' "$RUNNER_TEMP/signature.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: nfl-forecast-private-release-apk
