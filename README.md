@@ -4,7 +4,11 @@ Prywatna aplikacja Android wyświetlająca prognozy NFL. Przy otwarciu pobiera p
 
 Ekran główny pokazuje nadchodzące mecze. Dotknięcie spotkania otwiera szczegóły: szanse obu drużyn, średnie prognozowanych punktów, osobne zakresy 80%, porównanie z bazowym Elo i opisowe profile zagrywek z tygodni poprzedzających mecz. Logotypy drużyn są pobierane z ESPN CDN i zapisywane prywatnie na urządzeniu po pierwszym pobraniu. Bez wcześniejszego pobrania offline wyświetla się skrót drużyny. Logotypy nie są częścią danych na licencji nflverse.
 
-W zakładce Actions uruchom `Build Android APK` lub wypchnij zmianę na `main`. Po udanej kompilacji pobierz artefakt `nfl-forecast-lab-debug-apk`. To wersja testowa podpisana kluczem debug runnera; kolejne kompilacje mogą mieć inny klucz, więc instalacja nowej wersji może wymagać odinstalowania poprzedniej. Przed codziennym użyciem potrzebny będzie trwały prywatny klucz podpisu wydania, przechowywany jako sekret repozytorium lub poza nim. Aplikacja wymaga Androida 8.0 lub nowszego.
+W zakładce Actions uruchom ręcznie `Build Android APK`. Po udanej kompilacji pobierz artefakt `nfl-forecast-lab-debug-apk`. To wersja testowa podpisana kluczem debug runnera; kolejne kompilacje mogą mieć inny klucz, więc instalacja nowej wersji może wymagać odinstalowania poprzedniej. Przed codziennym użyciem potrzebny będzie trwały prywatny klucz podpisu wydania, przechowywany jako sekret repozytorium lub poza nim. Aplikacja wymaga Androida 8.0 lub nowszego.
+
+## Wydania z trwałym podpisem
+
+Workflow `Build signed private release` buduje APK tylko po ręcznym uruchomieniu. Oczekuje dwóch sekretów repozytorium: `NFL_KEYSTORE_B64` (plik JKS zakodowany w Base64) i `NFL_SIGNING_PASSWORD`. Klucz wewnątrz JKS ma alias `nflforecast`, a hasło klucza jest takie samo jak hasło magazynu. Workflow numeruje kolejne wydania przez `versionCode`, korzystając z numeru uruchomienia. Plik JKS i hasło nie mogą trafić do Git; potrzebna jest też niezależna kopia zapasowa, ponieważ utrata klucza uniemożliwi zwykłą aktualizację aplikacji. [Zasady podpisywania Androida](https://developer.android.com/studio/publish/app-signing).
 
 Źródło danych: nflverse i Lee Sharpe, [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). Prognozy i wskaźniki wyliczono z danych źródłowych. Kod aplikacji pozostaje w tym prywatnym repozytorium, a publicznie dostępny jest tylko feed prognoz i jego kod przeliczania.
 
