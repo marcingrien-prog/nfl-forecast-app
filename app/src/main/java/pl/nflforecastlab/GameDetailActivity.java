@@ -116,10 +116,25 @@ public class GameDetailActivity extends Activity {
 
         if (game.has("prob_home_elo")) {
             Ui.gap(content, this, 26);
-            section("Punkt odniesienia: Elo");
+            section(game.has("prob_home_situational") ? "Składowe prognozy" : "Punkt odniesienia: Elo");
             double eloHome = game.optDouble("prob_home_elo", 0.5);
-            metric("Szansa zwycięstwa według Elo", String.format(Locale.US, "%s %.1f%%  •  %s %.1f%%", away, (1 - eloHome) * 100, home, eloHome * 100));
-            content.addView(Ui.text(this, "Elo to prostszy model porównawczy. Różnica między modelami nie jest miarą pewności prognozy.", 12, Ui.MUTED, false));
+            probabilitySource("Elo", eloHome, away, home);
+            if (game.has("prob_home_situational")) {
+                double situationalHome = game.optDouble("prob_home_situational", 0.5);
+                Ui.gap(content, this, 14);
+                probabilitySource("Model sytuacyjny", situationalHome, away, home);
+                if (game.has("blend_weight_situational")) {
+                    double weight = game.optDouble("blend_weight_situational", 0.5);
+                    Ui.gap(content, this, 14);
+                    content.addView(Ui.text(this, String.format(Locale.US,
+                            "Wynik końcowy: %.0f%% Elo + %.0f%% model sytuacyjny.",
+                            100 * (1 - weight), 100 * weight), 13, Ui.WHITE, false));
+                }
+                Ui.gap(content, this, 9);
+                content.addView(Ui.text(this, "Wagi dobrano na wcześniejszych prognozach historycznych. Różnica między modelami nie określa pewności wyniku.", 12, Ui.MUTED, false));
+            } else {
+                content.addView(Ui.text(this, "Elo to prostszy model porównawczy. Różnica między modelami nie jest miarą pewności prognozy.", 12, Ui.MUTED, false));
+            }
         }
 
         if (game.has("preweek_context")) renderProfiles(away, home);
@@ -168,6 +183,13 @@ public class GameDetailActivity extends Activity {
         Ui.gap(content, this, 10);
         Ui.divider(content, this);
         Ui.gap(content, this, 10);
+    }
+
+    private void probabilitySource(String label, double homeChance, String away, String home) {
+        content.addView(Ui.text(this, label.toUpperCase(new Locale("pl", "PL")), 11, Ui.MINT, true));
+        Ui.gap(content, this, 4);
+        content.addView(Ui.text(this, String.format(Locale.US, "%s %.1f%%   •   %s %.1f%%",
+                away, (1 - homeChance) * 100, home, homeChance * 100), 16, Ui.WHITE, true));
     }
 
     private void range(String club, double low, double high, int color) {
