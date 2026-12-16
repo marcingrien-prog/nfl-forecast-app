@@ -275,6 +275,7 @@ public class MainActivity extends Activity {
         Ui.gap(content, this, 20);
         infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
         infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
+        infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
         infoLine("Modele", "Elo + sytuacyjny model zwycięzcy; model punktów Ridge");
         infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
         Ui.gap(content, this, 16);
