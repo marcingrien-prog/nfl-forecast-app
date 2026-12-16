@@ -139,17 +139,34 @@ public class MainActivity extends Activity {
             content.addView(Ui.text(this, "Brak zaplanowanych spotkań w aktualnym pliku.", 15, Ui.MUTED, false));
             return;
         }
-        JSONObject first = games.optJSONObject(0);
-        if (first != null) addGameCard(first, true);
-        if (games.length() > 1) {
+        ArrayList<JSONObject> upcoming = new ArrayList<>();
+        for (int i = 0; i < games.length(); i++) {
+            JSONObject game = games.optJSONObject(i);
+            if (game != null && isStillUpcoming(game)) upcoming.add(game);
+        }
+        upcoming.sort(Comparator.comparing(g -> g.optString("gameday")));
+        if (upcoming.isEmpty()) {
+            content.addView(Ui.text(this, "W tym pliku nie ma już nadchodzących spotkań. Nowe prognozy pojawią się po publikacji kolejnej kolejki.", 15, Ui.MUTED, false));
+            return;
+        }
+        addGameCard(upcoming.get(0), true);
+        if (upcoming.size() > 1) {
             Ui.gap(content, this, 24);
             content.addView(Ui.text(this, "Kolejne spotkania", 19, Ui.WHITE, true));
             Ui.gap(content, this, 10);
-            for (int i = 1; i < games.length(); i++) {
-                JSONObject game = games.optJSONObject(i);
-                if (game != null) addGameCard(game, false);
-            }
+            for (int i = 1; i < upcoming.size(); i++) addGameCard(upcoming.get(i), false);
         }
+    }
+
+    private boolean isStillUpcoming(JSONObject game) {
+        for (int i = 0; i < recentGames.length(); i++) {
+            JSONObject result = recentGames.optJSONObject(i);
+            if (result != null && game.optString("game_id").equals(result.optString("game_id"))) return false;
+        }
+        try {
+            LocalDate day = LocalDate.parse(game.optString("gameday"));
+            return !day.isBefore(LocalDate.now(ZoneId.of("Europe/Warsaw")).minusDays(1));
+        } catch (Exception ignored) { return true; }
     }
 
     private void addGameCard(JSONObject game, boolean featured) {
@@ -339,7 +356,7 @@ public class MainActivity extends Activity {
                 JSONArray nextResults = parseResults(csv);
                 resultsOk = true;
                 getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
-                runOnUiThread(() -> { recentGames = nextResults; if (selectedTab == 1) render(); });
+                runOnUiThread(() -> { recentGames = nextResults; render(); });
             } catch (Exception ignored) { }
             final boolean allOk = forecastOk && resultsOk;
             final boolean anyOk = forecastOk || resultsOk;
@@ -392,7 +409,7 @@ public class MainActivity extends Activity {
         ArrayList<String> header = csvFields(lines[0]);
         Map<String, Integer> index = new HashMap<>();
         for (int i = 0; i < header.size(); i++) index.put(header.get(i), i);
-        String[] columns = {"season", "game_type", "gameday", "home_team", "away_team", "home_score", "away_score"};
+        String[] columns = {"game_id", "season", "game_type", "gameday", "home_team", "away_team", "home_score", "away_score"};
         for (String column : columns) if (!index.containsKey(column)) throw new Exception("Brak kolumny " + column);
         ArrayList<JSONObject> rows = new ArrayList<>();
         int latestSeason = 0;
