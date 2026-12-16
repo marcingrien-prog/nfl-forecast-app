@@ -53,12 +53,13 @@ public class GameDetailActivity extends Activity {
         double pAway = 1 - pHome;
         double awayPoints = game.optDouble("away_points");
         double homePoints = game.optDouble("home_points");
+        String playoffRound = MainActivity.playoffLabel(game.optString("game_type"));
 
         TextView date = Ui.text(this, MainActivity.gameDate(game.optString("gameday")).toUpperCase(new Locale("pl", "PL")), 12, Ui.MINT, true);
         date.setLetterSpacing(0.1f);
         content.addView(date);
         Ui.gap(content, this, 7);
-        content.addView(Ui.text(this, "Tydzień " + game.optInt("week") + "  •  sezon " + game.optInt("season"), 13, Ui.MUTED, false));
+        content.addView(Ui.text(this, (playoffRound.isEmpty() ? "Tydzień " + game.optInt("week") : playoffRound) + "  •  sezon " + game.optInt("season"), 13, Ui.MUTED, false));
         Ui.gap(content, this, 20);
 
         LinearLayout hero = Ui.column(this);
@@ -125,7 +126,10 @@ public class GameDetailActivity extends Activity {
 
         Ui.gap(content, this, 26);
         section("Jak powstaje prognoza?");
-        content.addView(Ui.text(this, "Model zwycięzcy łączy ocenę Elo z profilami zagrywek ofensywy i defensywy z wcześniejszych tygodni. Punkty szacuje osobny model statystyczny. Wyniki pokazują prawdopodobieństwa i średnie, nie gwarancję przebiegu meczu.", 14, Ui.WHITE, false));
+        String method = playoffRound.isEmpty()
+                ? "Model zwycięzcy łączy ocenę Elo z profilami zagrywek ofensywy i defensywy z wcześniejszych tygodni. Punkty szacuje osobny model statystyczny. Wyniki pokazują prawdopodobieństwa i średnie, nie gwarancję przebiegu meczu."
+                : "W play-offach model punktów korzysta z danych zakończonego sezonu regularnego. Szansa zwycięstwa wynika z rozkładów prognozowanych punktów obu drużyn. Elo służy jako porównanie. Wyniki nie gwarantują przebiegu meczu.";
+        content.addView(Ui.text(this, method, 14, Ui.WHITE, false));
         Ui.gap(content, this, 17);
         content.addView(Ui.text(this, "Źródło: nflverse (CC BY 4.0)  •  Dane: " + MainActivity.snapshotDate(snapshot == null ? "" : snapshot), 11, Ui.MUTED, false));
     }
@@ -184,7 +188,10 @@ public class GameDetailActivity extends Activity {
         section("Profile z wcześniejszych tygodni");
         profile(away, data.optJSONObject("away"));
         profile(home, data.optJSONObject("home"));
-        content.addView(Ui.text(this, "Wskaźniki opisują zagrywki w bieżącym sezonie przed tą kolejką. Udane zagranie oznacza zdobycie co najmniej 40% potrzebnych jardów na 1. próbie, 60% na 2. lub 100% na 3. i 4. To opis stylu drużyn, a nie bezpośrednie wyjaśnienie decyzji modelu.", 12, Ui.MUTED, false));
+        String period = MainActivity.playoffLabel(game.optString("game_type")).isEmpty()
+                ? "w bieżącym sezonie przed tą kolejką"
+                : "w zakończonym sezonie regularnym";
+        content.addView(Ui.text(this, "Wskaźniki opisują zagrywki " + period + ". Udane zagranie oznacza zdobycie co najmniej 40% potrzebnych jardów na 1. próbie, 60% na 2. lub 100% na 3. i 4. To opis stylu drużyn, a nie bezpośrednie wyjaśnienie decyzji modelu.", 12, Ui.MUTED, false));
     }
 
     private void profile(String club, JSONObject side) {
