@@ -305,7 +305,7 @@ public class MainActivity extends Activity {
         infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
         infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
         infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
-        infoLine("Modele", "Elo + sytuacyjny model zwycięzcy; model punktów Ridge");
+        infoLine("Modele", "Prognoza zwycięzcy łączy Elo z modelem sytuacyjnym; model punktów Ridge");
         infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
         Ui.gap(content, this, 16);
         TextView importButton = Ui.text(this, "Wczytaj plik prognoz JSON", 15, Ui.MINT, true);
