@@ -28,7 +28,7 @@ jobs:
         env:
           NFL_SIGNING_PASSWORD: ${{ secrets.NFL_SIGNING_PASSWORD }}
           NFL_VERSION_CODE: ${{ github.run_number }}
-          NFL_VERSION_NAME: 0.2.1
+          NFL_VERSION_NAME: 0.2.2
         run: gradle --no-daemon assembleRelease
       - name: Verify release signature
         run: |
