@@ -33,10 +33,15 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
     private static final String DEFAULT_FEED = "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/forecast.json";
+    private static final String PERFORMANCE_FEED = "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/performance.json";
+    private static final int PERFORMANCE_TAB = 2;
     private LinearLayout content;
     private TextView status;
     private LinearLayout navigation;
     private JSONObject forecast;
+    private JSONObject performance;
+    private final PerformancePanel performancePanel = new PerformancePanel();
+    private boolean loadingPerformance;
     private JSONArray recentGames = new JSONArray();
     private int selectedTab = 0;
     private boolean loading = false;
@@ -51,6 +56,9 @@ public class MainActivity extends Activity {
             forecast = new JSONObject(saved);
             recentGames = new JSONArray(getPreferences(MODE_PRIVATE).getString("recent_games", "[]"));
         } catch (Exception ignored) { forecast = null; }
+        try {
+            performance = parsePerformance(getPreferences(MODE_PRIVATE).getString("performance_json", "{}"));
+        } catch (Exception ignored) { performance = null; }
         buildShell();
         render();
         refreshOnline();
@@ -95,6 +103,7 @@ public class MainActivity extends Activity {
         renderNavigation();
         if (selectedTab == 0) renderForecasts();
         else if (selectedTab == 1) renderResults();
+        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, performance, this::render);
         else renderInformation();
         if (!loading) {
             status.setText(forecast == null ? "Brak prognoz • połącz z internetem lub wczytaj plik" : "Prognozy z " + snapshotDate(forecast.optString("source_retrieved_utc")) + "  •  dostępne offline");
@@ -103,7 +112,7 @@ public class MainActivity extends Activity {
 
     private void renderNavigation() {
         navigation.removeAllViews();
-        String[] labels = {"Mecze", "Wyniki", "Informacje"};
+        String[] labels = {"Mecze", "Wyniki", "Skuteczność", "Informacje"};
         for (int i = 0; i < labels.length; i++) {
             final int tab = i;
             LinearLayout holder = Ui.column(this);
@@ -112,7 +121,7 @@ public class MainActivity extends Activity {
             marker.setBackground(Ui.background(i == selectedTab ? Ui.MINT : Ui.BG, 4, this));
             holder.addView(marker, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 3)));
             Ui.gap(holder, this, 8);
-            TextView label = Ui.text(this, labels[i], 14, i == selectedTab ? Ui.MINT : Ui.MUTED, i == selectedTab);
+            TextView label = Ui.text(this, labels[i], 12, i == selectedTab ? Ui.MINT : Ui.MUTED, i == selectedTab);
             label.setGravity(Gravity.CENTER);
             holder.addView(label);
             holder.setContentDescription(labels[i]);
@@ -347,6 +356,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshOnline() {
+        refreshPerformance();
         if (loading) return;
         loading = true;
         status.setText("Synchronizacja prognoz i wyników…");
@@ -376,6 +386,38 @@ public class MainActivity extends Activity {
                 loading = false;
                 render();
                 if (!allOk) status.setText(anyOk ? "Część danych zaktualizowana • pozostałe z pamięci" : "Offline • wyświetlam ostatnie zapisane dane");
+            });
+        }).start();
+    }
+
+    private static JSONObject parsePerformance(String json) throws Exception {
+        JSONObject report = new JSONObject(json);
+        if (report.optInt("schema_version") != 1 || report.optJSONArray("games") == null
+                || report.optJSONObject("summary") == null || report.optJSONObject("seasons") == null) {
+            throw new Exception("Nieprawidłowy raport skuteczności");
+        }
+        return report;
+    }
+
+    private void refreshPerformance() {
+        if (loadingPerformance) return;
+        loadingPerformance = true;
+        new Thread(() -> {
+            JSONObject fresh;
+            try {
+                String json = download(PERFORMANCE_FEED);
+                fresh = parsePerformance(json);
+                getPreferences(MODE_PRIVATE).edit().putString("performance_json", json).apply();
+            } catch (Exception ignored) {
+                fresh = null;
+            }
+            JSONObject report = fresh;
+            runOnUiThread(() -> {
+                loadingPerformance = false;
+                if (report != null) {
+                    performance = report;
+                    if (selectedTab == PERFORMANCE_TAB && !isFinishing() && !isDestroyed()) render();
+                }
             });
         }).start();
     }
