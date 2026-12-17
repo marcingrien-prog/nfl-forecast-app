@@ -139,7 +139,7 @@ public class GameDetailActivity extends Activity {
         double gap = Math.abs(awayPoints - homePoints);
         String leader = awayPoints >= homePoints ? away : home;
         metric("Przewaga w średniej punktów", String.format(MatchDesign.PL, "%s  +%.1f pkt", leader, gap));
-        metric("Suma średnich punktów", String.format(Locale.US, "%.1f pkt", awayPoints + homePoints));
+        metric("Suma średnich punktów", String.format(MatchDesign.PL, "%.1f pkt", awayPoints + homePoints));
         statistics.addView(Ui.text(this, "To różnica i suma prognozowanych średnich. Nie oznaczają szansy na dokładny wynik ani osobnej prognozy sumy punktów.", 12, Ui.MUTED, false));
 
         Ui.gap(statistics, this, 26);
@@ -160,7 +160,7 @@ public class GameDetailActivity extends Activity {
                 if (game.has("blend_weight_situational")) {
                     double weight = game.optDouble("blend_weight_situational", 0.5);
                     Ui.gap(statistics, this, 14);
-                    statistics.addView(Ui.text(this, String.format(Locale.US,
+                    statistics.addView(Ui.text(this, String.format(MatchDesign.PL,
                             "Wynik końcowy: %.0f%% Elo + %.0f%% model sytuacyjny.",
                             100 * (1 - weight), 100 * weight), 13, Ui.WHITE, false));
                 }
@@ -278,14 +278,14 @@ public class GameDetailActivity extends Activity {
     private void probabilitySource(String label, double homeChance, String away, String home) {
         statistics.addView(Ui.text(this, label.toUpperCase(MatchDesign.PL), 11, Ui.MINT, true));
         Ui.gap(statistics, this, 4);
-        statistics.addView(Ui.text(this, String.format(Locale.US, "%s %.1f%%   •   %s %.1f%%",
+        statistics.addView(Ui.text(this, String.format(MatchDesign.PL, "%s %.1f%%   •   %s %.1f%%",
                 away, (1 - homeChance) * 100, home, homeChance * 100), 16, Ui.WHITE, true));
     }
 
     private void range(String club, double low, double high, int color) {
         LinearLayout row = Ui.row(this);
         TextView name = Ui.text(this, club, 17, color, true);
-        TextView values = Ui.text(this, String.format(Locale.US, "%.0f–%.0f punktów", low, high), 17, Ui.WHITE, true);
+        TextView values = Ui.text(this, String.format(MatchDesign.PL, "%.0f–%.0f punktów", low, high), 17, Ui.WHITE, true);
         values.setGravity(Gravity.END);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(values, new LinearLayout.LayoutParams(0, -2, 1));
@@ -318,15 +318,15 @@ public class GameDetailActivity extends Activity {
             int plays = allOff.optInt("plays");
             int success = allOff.optInt("successful_plays");
             int passes = allOff.optInt("pass_plays");
-            metric("Udane zagrywki w ataku", String.format(Locale.US, "%.1f%%  (n=%d)", 100.0 * success / plays, plays));
-            metric("Udział podań", String.format(Locale.US, "%.1f%%  (n=%d)", 100.0 * passes / plays, plays));
+            metric("Udane zagrywki w ataku", String.format(MatchDesign.PL, "%.1f%%  (n=%d)", 100.0 * success / plays, plays));
+            metric("Udział podań", String.format(MatchDesign.PL, "%.1f%%  (n=%d)", 100.0 * passes / plays, plays));
         } else {
             statistics.addView(Ui.text(this, "Za mało zagrań ofensywnych z wcześniejszych tygodni.", 13, Ui.MUTED, false));
         }
         if (allDef != null && allDef.optInt("plays_faced") >= 30) {
             int plays = allDef.optInt("plays_faced");
             int success = allDef.optInt("successful_plays_allowed");
-            metric("Udane zagrywki rywali", String.format(Locale.US, "%.1f%%  (n=%d)", 100.0 * success / plays, plays));
+            metric("Udane zagrywki rywali", String.format(MatchDesign.PL, "%.1f%%  (n=%d)", 100.0 * success / plays, plays));
         }
         Ui.gap(statistics, this, 10);
     }
