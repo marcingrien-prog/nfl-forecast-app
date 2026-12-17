@@ -3,10 +3,14 @@ package pl.nflforecastlab;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -48,8 +52,12 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
+        if (Build.VERSION.SDK_INT >= 35) {
+            getWindow().setDecorFitsSystemWindows(false);
+        } else {
+            getWindow().setStatusBarColor(Ui.BG);
+            getWindow().setNavigationBarColor(Ui.BG);
+        }
         try {
             String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
             if (saved == null) saved = read(getAssets().open("initial_forecasts.json"));
@@ -67,7 +75,18 @@ public class MainActivity extends Activity {
     private void buildShell() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        root.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), 0);
+        int sidePadding = Ui.dp(this, 14);
+        int topPadding = Ui.dp(this, 10);
+        int bottomGap = Ui.dp(this, 8);
+        root.setPadding(sidePadding, topPadding, sidePadding, bottomGap);
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+                Insets safe = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(sidePadding + safe.left, topPadding + safe.top,
+                        sidePadding + safe.right, bottomGap + safe.bottom);
+                return windowInsets;
+            });
+        }
         LinearLayout header = Ui.row(this);
         TextView brand = Ui.text(this, "NFL  /  PROGNOZY", 18, Ui.WHITE, true);
         brand.setLetterSpacing(0.08f);
@@ -92,10 +111,12 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         navigation = Ui.row(this);
-        navigation.setBackgroundColor(Ui.BG);
-        navigation.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 8));
+        navigation.setBackground(Ui.background(Ui.SURFACE, 20, this));
+        int barPadding = Ui.dp(this, 4);
+        navigation.setPadding(barPadding, barPadding, barPadding, barPadding);
         root.addView(navigation);
         setContentView(root);
+        root.requestApplyInsets();
     }
 
     private void render() {
@@ -115,18 +136,25 @@ public class MainActivity extends Activity {
         String[] labels = {"Mecze", "Wyniki", "Skuteczność", "Informacje"};
         for (int i = 0; i < labels.length; i++) {
             final int tab = i;
+            boolean active = i == selectedTab;
+            int color = active ? Ui.MINT : Ui.MUTED;
             LinearLayout holder = Ui.column(this);
             holder.setGravity(Gravity.CENTER);
-            View marker = new View(this);
-            marker.setBackground(Ui.background(i == selectedTab ? Ui.MINT : Ui.BG, 4, this));
-            holder.addView(marker, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 3)));
-            Ui.gap(holder, this, 8);
-            TextView label = Ui.text(this, labels[i], 12, i == selectedTab ? Ui.MINT : Ui.MUTED, i == selectedTab);
+            holder.setSelected(active);
+            holder.setFocusable(true);
+            if (active) holder.setBackground(Ui.background(Ui.SURFACE_ALT, 15, this));
+            int iconSize = Ui.dp(this, 23);
+            holder.addView(new NavigationIcon(this, i, color), new LinearLayout.LayoutParams(iconSize, iconSize));
+            Ui.gap(holder, this, 4);
+            TextView label = Ui.text(this, labels[i], 14, color, active);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            label.setSingleLine(true);
+            label.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
             label.setGravity(Gravity.CENTER);
-            holder.addView(label);
+            holder.addView(label, new LinearLayout.LayoutParams(-1, Ui.dp(this, 22)));
             holder.setContentDescription(labels[i]);
             holder.setOnClickListener(v -> { selectedTab = tab; render(); });
-            navigation.addView(holder, new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1));
+            navigation.addView(holder, new LinearLayout.LayoutParams(0, Ui.dp(this, 64), 1));
         }
     }
 
