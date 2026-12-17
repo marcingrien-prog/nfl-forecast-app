@@ -1,6 +1,9 @@
 package pl.nflforecastlab;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -8,7 +11,11 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import org.json.JSONArray;
 import org.json.JSONObject;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Locale;
 
 public class GameDetailActivity extends Activity {
@@ -100,6 +107,8 @@ public class GameDetailActivity extends Activity {
         hero.addView(bar);
         content.addView(hero);
 
+        renderPregameAnalysis(game.optJSONObject("analysis"));
+
         Ui.gap(content, this, 26);
         section("Analiza punktowa");
         double gap = Math.abs(awayPoints - homePoints);
@@ -147,6 +156,83 @@ public class GameDetailActivity extends Activity {
         content.addView(Ui.text(this, method, 14, Ui.WHITE, false));
         Ui.gap(content, this, 17);
         content.addView(Ui.text(this, "Źródło: nflverse (CC BY 4.0)  •  Dane: " + MainActivity.snapshotDate(snapshot == null ? "" : snapshot), 11, Ui.MUTED, false));
+    }
+
+    private void renderPregameAnalysis(JSONObject analysis) {
+        if (analysis == null) return;
+        String reason = optionalText(analysis, "model_reason");
+        if (reason.isEmpty()) return;
+
+        Ui.gap(content, this, 26);
+        section("Skąd ta prognoza?");
+        content.addView(Ui.text(this, reason, 15, Ui.WHITE, false));
+
+        JSONArray sources = analysis.optJSONArray("context");
+        boolean hasContext = false;
+        if (sources != null) {
+            for (int i = 0; i < sources.length(); i++) {
+                JSONObject entry = sources.optJSONObject(i);
+                if (entry == null) continue;
+                String summary = optionalText(entry, "text");
+                String label = optionalText(entry, "source_label");
+                Uri source = httpsSource(optionalText(entry, "source_url"));
+                if (summary.isEmpty() || label.isEmpty() || source == null) continue;
+                if (!hasContext) {
+                    Ui.gap(content, this, 20);
+                    section("Co może zmienić obraz meczu?");
+                    hasContext = true;
+                } else {
+                    Ui.gap(content, this, 12);
+                    Ui.divider(content, this);
+                    Ui.gap(content, this, 12);
+                }
+                content.addView(Ui.text(this, summary, 14, Ui.WHITE, false));
+                String time = optionalText(entry, "published_utc");
+                String sourceText = label;
+                if (!time.isEmpty()) sourceText += "  •  " + MainActivity.snapshotDate(time);
+                TextView link = Ui.text(this, sourceText + "  ↗", 13, Ui.MINT, true);
+                link.setGravity(Gravity.CENTER_VERTICAL);
+                link.setMinHeight(Ui.dp(this, 48));
+                link.setFocusable(true);
+                link.setContentDescription("Otwórz źródło: " + sourceText);
+                link.setOnClickListener(v -> openSource(source));
+                content.addView(link);
+            }
+        }
+
+        String watch = optionalText(analysis, "watch");
+        if (!watch.isEmpty()) {
+            Ui.gap(content, this, 20);
+            section("Na co patrzeć?");
+            content.addView(Ui.text(this, watch, 14, Ui.WHITE, false));
+        }
+    }
+
+    private static String optionalText(JSONObject object, String key) {
+        Object value = object.opt(key);
+        return value instanceof String ? ((String) value).trim() : "";
+    }
+
+    private static Uri httpsSource(String value) {
+        try {
+            URI parsed = new URI(value);
+            if ("https".equalsIgnoreCase(parsed.getScheme())
+                    && parsed.getHost() != null && parsed.getRawUserInfo() == null) {
+                return Uri.parse(parsed.normalize().toASCIIString()).normalizeScheme();
+            }
+        } catch (URISyntaxException ignored) {
+        }
+        return null;
+    }
+
+    private void openSource(Uri source) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, source);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Brak aplikacji do otwarcia źródła.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private LinearLayout team(String code) {
