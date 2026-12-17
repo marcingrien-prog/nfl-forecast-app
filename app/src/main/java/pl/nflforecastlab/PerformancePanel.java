@@ -58,12 +58,13 @@ final class PerformancePanel {
         int misses = selected.optInt("miss");
         int completed = selected.optInt("completed");
         double accuracy = selected.optDouble("accuracy");
-        card.addView(Ui.text(ctx, hits + " / " + (hits + misses) + " trafionych typów", 19, Ui.WHITE, true));
-        Ui.gap(card, ctx, 4);
-        String header = Double.isFinite(accuracy)
-                ? String.format(PL, "%.1f%% trafności", 100 * accuracy)
-                : "Trafność pojawi się po rozliczeniu typów";
-        card.addView(Ui.text(ctx, header, 15, Ui.MINT, true));
+        if (Double.isFinite(accuracy)) {
+            card.addView(Ui.text(ctx, String.format(PL, "%.1f%% trafności", 100 * accuracy), 25, Ui.MINT, true));
+            Ui.gap(card, ctx, 4);
+            card.addView(Ui.text(ctx, hits + " z " + (hits + misses) + " trafionych typów", 15, Ui.WHITE, false));
+        } else {
+            card.addView(Ui.text(ctx, "Czekamy na rozliczenie typów", 17, Ui.WHITE, true));
+        }
         Ui.gap(card, ctx, 12);
         int withoutPick = selected.optInt("tie") + selected.optInt("no_pick");
         String sample = completed + " zakończonych • " + selected.optInt("pending") + " oczekujących";
