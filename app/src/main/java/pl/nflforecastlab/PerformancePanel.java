@@ -1,0 +1,170 @@
+package pl.nflforecastlab;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
+
+final class PerformancePanel {
+    private static final Locale PL = new Locale("pl", "PL");
+    private static final int MISS = Color.rgb(255, 164, 151);
+    private static final int PAGE_SIZE = 24;
+    private String season;
+    private int limit = PAGE_SIZE;
+
+    void render(Context ctx, LinearLayout content, JSONObject report, Runnable redraw) {
+        content.addView(Ui.text(ctx, "Skuteczność prognoz", 28, Ui.WHITE, true));
+        Ui.gap(content, ctx, 8);
+        content.addView(Ui.text(ctx, "Oficjalny feed NFL Prognozy • prognozy zapisane przed meczem", 13, Ui.MUTED, false));
+        Ui.gap(content, ctx, 16);
+        if (report == null) {
+            content.addView(Ui.text(ctx, "Raport pojawi się po synchronizacji.", 15, Ui.MUTED, false));
+            return;
+        }
+        JSONObject seasons = report.optJSONObject("seasons");
+        JSONObject summary = report.optJSONObject("summary");
+        JSONArray games = report.optJSONArray("games");
+        if (seasons == null || summary == null || games == null) return;
+
+        ArrayList<String> years = new ArrayList<>();
+        seasons.keys().forEachRemaining(years::add);
+        years.sort(Collections.reverseOrder());
+        if (season == null) season = years.isEmpty() ? "" : years.get(0);
+        if (!season.isEmpty() && !seasons.has(season)) season = "";
+        if (years.size() > 1) {
+            ArrayList<String> options = new ArrayList<>();
+            options.add("Wszystkie sezony");
+            for (String year : years) options.add("Sezon " + year);
+            TextView select = action(ctx, (season.isEmpty() ? options.get(0) : "Sezon " + season) + "  ▾");
+            select.setOnClickListener(v -> new AlertDialog.Builder(ctx).setTitle("Wybierz sezon")
+                    .setItems(options.toArray(new String[0]), (dialog, index) -> {
+                        season = index == 0 ? "" : years.get(index - 1);
+                        limit = PAGE_SIZE;
+                        redraw.run();
+                    }).show());
+            content.addView(select);
+        }
+        JSONObject selected = season.isEmpty() ? summary : seasons.optJSONObject(season);
+        if (selected == null) return;
+        LinearLayout card = card(ctx);
+        int hits = selected.optInt("hit");
+        int misses = selected.optInt("miss");
+        int completed = selected.optInt("completed");
+        double accuracy = selected.optDouble("accuracy");
+        card.addView(Ui.text(ctx, hits + " / " + (hits + misses) + " trafionych typów", 19, Ui.WHITE, true));
+        Ui.gap(card, ctx, 4);
+        String header = Double.isFinite(accuracy)
+                ? String.format(PL, "%.1f%% trafności", 100 * accuracy)
+                : "Trafność pojawi się po rozliczeniu typów";
+        card.addView(Ui.text(ctx, header, 15, Ui.MINT, true));
+        Ui.gap(card, ctx, 12);
+        int withoutPick = selected.optInt("tie") + selected.optInt("no_pick");
+        String sample = completed + " zakończonych • " + selected.optInt("pending") + " oczekujących";
+        if (withoutPick > 0) sample += " • " + withoutPick + " bez oceny typu";
+        card.addView(Ui.text(ctx, sample, 13, Ui.MUTED, false));
+        if (completed > 0) {
+            Ui.gap(card, ctx, 11);
+            double mae = selected.optDouble("point_mae");
+            double brier = selected.optDouble("brier");
+            if (Double.isFinite(mae)) card.addView(Ui.text(ctx,
+                    String.format(PL, "Średni błąd punktów: %.1f pkt na drużynę", mae), 14, Ui.WHITE, false));
+            if (Double.isFinite(brier)) card.addView(Ui.text(ctx,
+                    String.format(PL, "Brier: %.3f • niższy oznacza lepszą ocenę szans", brier), 13, Ui.MUTED, false));
+        }
+        content.addView(card);
+        Ui.gap(content, ctx, 18);
+        String checked = report.optString("checked_utc", "");
+        if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Rozliczenie z " + MainActivity.snapshotDate(checked),
+                12, Ui.MUTED, false));
+        Ui.gap(content, ctx, 12);
+        if (selected.optInt("games") == 0) {
+            content.addView(Ui.text(ctx, "Archiwum zapełni się po zapisaniu kolejnej prognozy przed meczem.", 15, Ui.MUTED, false));
+            return;
+        }
+        content.addView(Ui.text(ctx, "Rozliczenie spotkań", 20, Ui.WHITE, true));
+        Ui.gap(content, ctx, 10);
+        int shown = 0;
+        // Settled games come first. Preserve the feed's newest-first order within each group.
+        for (boolean settled : new boolean[]{true, false}) {
+            for (int i = 0; i < games.length() && shown < limit; i++) {
+                JSONObject game = games.optJSONObject(i);
+                if (game == null || game.has("home_score") != settled
+                        || (!season.isEmpty() && !season.equals(game.optString("season")))) continue;
+                content.addView(gameCard(ctx, game));
+                Ui.gap(content, ctx, 10);
+                shown++;
+            }
+        }
+        if (shown < selected.optInt("games")) {
+            TextView more = action(ctx, "Pokaż więcej spotkań");
+            more.setOnClickListener(v -> {
+                limit += PAGE_SIZE;
+                redraw.run();
+            });
+            content.addView(more);
+        }
+    }
+
+    private LinearLayout gameCard(Context ctx, JSONObject game) {
+        LinearLayout card = card(ctx);
+        LinearLayout heading = Ui.row(ctx);
+        String title = game.optString("away_team") + " @ " + game.optString("home_team");
+        heading.addView(Ui.text(ctx, title, 17, Ui.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        String status = game.optString("status");
+        String label;
+        int color = Ui.MUTED;
+        switch (status) {
+            case "hit": label = "Trafiony"; color = Ui.MINT; break;
+            case "miss": label = "Nietrafiony"; color = MISS; break;
+            case "tie": label = "Remis"; break;
+            case "no_pick": label = "Bez typu"; break;
+            case "unmatched": label = "Brak rozliczenia"; break;
+            default: label = "Oczekuje"; break;
+        }
+        TextView badge = Ui.text(ctx, label, 13, color, true);
+        badge.setGravity(Gravity.END);
+        heading.addView(badge);
+        card.addView(heading);
+        Ui.gap(card, ctx, 7);
+        double homeProb = game.optDouble("prob_home");
+        if (Double.isFinite(homeProb)) {
+            String side = game.optString(homeProb > 0.5 ? "home_team" : "away_team");
+            String tip = homeProb == 0.5 ? "Typ: równe szanse (50%)"
+                    : String.format(PL, "Typ: %s • %.1f%%", side, 100 * Math.max(homeProb, 1 - homeProb));
+            card.addView(Ui.text(ctx, tip, 14, Ui.WHITE, false));
+        }
+        card.addView(Ui.text(ctx, String.format(PL, "Punkty prognozowane: %.1f – %.1f",
+                game.optDouble("away_points"), game.optDouble("home_points")), 13, Ui.MUTED, false));
+        if (game.has("home_score") && game.has("away_score")) {
+            card.addView(Ui.text(ctx, "Wynik: " + game.optInt("away_score") + " – " + game.optInt("home_score"),
+                    14, Ui.WHITE, true));
+        }
+        card.addView(Ui.text(ctx, "Tydzień " + game.optInt("week") + " • sezon " + game.optInt("season"),
+                12, Ui.MUTED, false));
+        return card;
+    }
+
+    private static LinearLayout card(Context ctx) {
+        LinearLayout card = Ui.column(ctx);
+        card.setBackground(Ui.background(Ui.SURFACE, 16, ctx));
+        int inset = Ui.dp(ctx, 14);
+        card.setPadding(inset, inset, inset, inset);
+        return card;
+    }
+
+    private static TextView action(Context ctx, String label) {
+        TextView view = Ui.text(ctx, label, 14, Ui.MINT, true);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setMinHeight(Ui.dp(ctx, 48));
+        view.setFocusable(true);
+        return view;
+    }
+}
+
