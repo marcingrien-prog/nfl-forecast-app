@@ -80,6 +80,7 @@ final class PerformancePanel {
                     String.format(PL, "Brier: %.3f • niższy oznacza lepszą ocenę szans", brier), 13, Ui.MUTED, false));
         }
         content.addView(card);
+        addComponentSummary(ctx, content, selected.optJSONObject("component_comparison"));
         Ui.gap(content, ctx, 18);
         String checked = report.optString("checked_utc", "");
         if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Rozliczenie z " + MainActivity.snapshotDate(checked),
@@ -146,10 +147,69 @@ final class PerformancePanel {
         if (game.has("home_score") && game.has("away_score")) {
             card.addView(Ui.text(ctx, "Wynik: " + game.optInt("away_score") + " – " + game.optInt("home_score"),
                     14, Ui.WHITE, true));
+            addComponentResults(ctx, card, game);
         }
         card.addView(Ui.text(ctx, "Tydzień " + game.optInt("week") + " • sezon " + game.optInt("season"),
                 12, Ui.MUTED, false));
         return card;
+    }
+
+    private static void addComponentSummary(Context ctx, LinearLayout content, JSONObject comparison) {
+        if (comparison == null) return;
+        int comparable = comparison.optInt("comparable");
+        if (comparable == 0) return;
+        Ui.gap(content, ctx, 12);
+        LinearLayout models = card(ctx);
+        models.addView(Ui.text(ctx, "Elo i model sytuacyjny", 17, Ui.WHITE, true));
+        Ui.gap(models, ctx, 5);
+        String hits = "Elo: " + comparison.optInt("elo_hits") + " z " + comparable
+                + " • Sytuacyjny: " + comparison.optInt("situational_hits") + " z " + comparable;
+        models.addView(Ui.text(ctx, hits, 14, Ui.WHITE, false));
+        int disagreements = comparison.optInt("disagreements");
+        if (disagreements > 0) {
+            Ui.gap(models, ctx, 7);
+            models.addView(Ui.text(ctx, "Gdy wskazali różnych zwycięzców", 13, Ui.MUTED, true));
+            models.addView(Ui.text(ctx, "Elo: " + comparison.optInt("elo_disagreement_hits") + " z "
+                    + disagreements + " • Sytuacyjny: " + comparison.optInt("situational_disagreement_hits")
+                    + " z " + disagreements, 14, Ui.MINT, false));
+        }
+        content.addView(models);
+    }
+
+    private static void addComponentResults(Context ctx, LinearLayout card, JSONObject game) {
+        JSONObject components = game.optJSONObject("components");
+        if (components == null) return;
+        JSONObject elo = components.optJSONObject("elo");
+        JSONObject situational = components.optJSONObject("situational");
+        if (elo == null && situational == null) return;
+        Ui.gap(card, ctx, 8);
+        if (elo != null && situational != null) {
+            boolean eloHit = "hit".equals(elo.optString("status"));
+            boolean situationHit = "hit".equals(situational.optString("status"));
+            String title;
+            if ("tie".equals(game.optString("status"))) title = "Remis • bez oceny typów";
+            else if (eloHit && situationHit) title = "Trafiły oba modele";
+            else if (eloHit) title = "Rację miało Elo";
+            else if (situationHit) title = "Rację miał model sytuacyjny";
+            else title = "Żaden model nie trafił";
+            card.addView(Ui.text(ctx, title, 14, eloHit || situationHit ? Ui.MINT : Ui.MUTED, true));
+        }
+        addComponentLine(ctx, card, game, elo, "Elo");
+        addComponentLine(ctx, card, game, situational, "Model sytuacyjny");
+        Ui.gap(card, ctx, 7);
+    }
+
+    private static void addComponentLine(Context ctx, LinearLayout card, JSONObject game,
+                                         JSONObject model, String name) {
+        if (model == null) return;
+        String pick = model.optString("pick");
+        double p = model.optDouble("prob_home");
+        String forecast = ("home".equals(pick) || "away".equals(pick)) && Double.isFinite(p)
+                ? String.format(PL, "%s %.1f%%", game.optString(pick + "_team"), 100 * Math.max(p, 1 - p))
+                : "bez typu";
+        String status = model.optString("status");
+        String result = "hit".equals(status) ? " • trafiony" : "miss".equals(status) ? " • nietrafiony" : "";
+        card.addView(Ui.text(ctx, name + ": " + forecast + result, 13, Ui.MUTED, false));
     }
 
     private static LinearLayout card(Context ctx) {
