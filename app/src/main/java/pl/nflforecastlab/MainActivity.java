@@ -2,15 +2,9 @@ package pl.nflforecastlab;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Insets;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
-import android.view.WindowInsets;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -36,12 +30,16 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
+    private static final int GAME_DETAIL = 2;
+    static final String SELECT_TAB = "select_tab";
     private static final String DEFAULT_FEED = "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/forecast.json";
     private static final String PERFORMANCE_FEED = "https://raw.githubusercontent.com/marcingrien-prog/nfl-forecast-feed/main/public/performance.json";
     private static final int PERFORMANCE_TAB = 2;
     private LinearLayout content;
     private TextView status;
     private LinearLayout navigation;
+    private ScrollView scroll;
+    private final MatchSchedule matchSchedule = new MatchSchedule();
     private JSONObject forecast;
     private JSONObject performance;
     private final PerformancePanel performancePanel = new PerformancePanel();
@@ -52,12 +50,6 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT >= 35) {
-            getWindow().setDecorFitsSystemWindows(false);
-        } else {
-            getWindow().setStatusBarColor(Ui.BG);
-            getWindow().setNavigationBarColor(Ui.BG);
-        }
         try {
             String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
             if (saved == null) saved = read(getAssets().open("initial_forecasts.json"));
@@ -75,21 +67,14 @@ public class MainActivity extends Activity {
     private void buildShell() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        int sidePadding = Ui.dp(this, 14);
-        int topPadding = Ui.dp(this, 10);
-        int bottomGap = Ui.dp(this, 8);
-        root.setPadding(sidePadding, topPadding, sidePadding, bottomGap);
-        if (Build.VERSION.SDK_INT >= 35) {
-            root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-                Insets safe = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(sidePadding + safe.left, topPadding + safe.top,
-                        sidePadding + safe.right, bottomGap + safe.bottom);
-                return windowInsets;
-            });
-        }
+        MatchDesign.screenPadding(this, root, 14, 10, 8);
         LinearLayout header = Ui.row(this);
-        TextView brand = Ui.text(this, "NFL  /  PROGNOZY", 18, Ui.WHITE, true);
-        brand.setLetterSpacing(0.08f);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.app_icon);
+        LinearLayout.LayoutParams markSize = new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32));
+        markSize.rightMargin = Ui.dp(this, 8);
+        header.addView(mark, markSize);
+        TextView brand = MatchDesign.heading(this, "NFL Prognozy", 22);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         TextView refresh = Ui.text(this, "↻", 30, Ui.MINT, false);
         refresh.setGravity(Gravity.CENTER);
@@ -102,7 +87,7 @@ public class MainActivity extends Activity {
         status.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
         root.addView(status);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         content = Ui.column(this);
@@ -111,9 +96,6 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         navigation = Ui.row(this);
-        navigation.setBackground(Ui.background(Ui.SURFACE, 20, this));
-        int barPadding = Ui.dp(this, 4);
-        navigation.setPadding(barPadding, barPadding, barPadding, barPadding);
         root.addView(navigation);
         setContentView(root);
         root.requestApplyInsets();
@@ -132,30 +114,14 @@ public class MainActivity extends Activity {
     }
 
     private void renderNavigation() {
-        navigation.removeAllViews();
-        String[] labels = {"Mecze", "Wyniki", "Skuteczność", "Informacje"};
-        for (int i = 0; i < labels.length; i++) {
-            final int tab = i;
-            boolean active = i == selectedTab;
-            int color = active ? Ui.MINT : Ui.MUTED;
-            LinearLayout holder = Ui.column(this);
-            holder.setGravity(Gravity.CENTER);
-            holder.setSelected(active);
-            holder.setFocusable(true);
-            if (active) holder.setBackground(Ui.background(Ui.SURFACE_ALT, 15, this));
-            int iconSize = Ui.dp(this, 23);
-            holder.addView(new NavigationIcon(this, i, color), new LinearLayout.LayoutParams(iconSize, iconSize));
-            Ui.gap(holder, this, 4);
-            TextView label = Ui.text(this, labels[i], 14, color, active);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setSingleLine(true);
-            label.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
-            label.setGravity(Gravity.CENTER);
-            holder.addView(label, new LinearLayout.LayoutParams(-1, Ui.dp(this, 22)));
-            holder.setContentDescription(labels[i]);
-            holder.setOnClickListener(v -> { selectedTab = tab; render(); });
-            navigation.addView(holder, new LinearLayout.LayoutParams(0, Ui.dp(this, 64), 1));
-        }
+        MatchDesign.fillTabs(this, navigation, selectedTab, this::selectTab);
+    }
+
+    private void selectTab(int tab) {
+        if (tab < 0 || tab > 3 || tab == selectedTab) return;
+        selectedTab = tab;
+        render();
+        scroll.scrollTo(0, 0);
     }
 
     private void renderForecasts() {
@@ -163,40 +129,18 @@ public class MainActivity extends Activity {
             content.addView(Ui.text(this, "Nie ma jeszcze prognoz do wyświetlenia.", 17, Ui.WHITE, true));
             return;
         }
-        int season = forecast.optInt("season");
-        int week = forecast.optInt("week");
-        JSONArray listedGames = forecast.optJSONArray("games");
-        JSONObject firstGame = listedGames == null ? null : listedGames.optJSONObject(0);
-        String round = firstGame == null ? "" : firstGame.optString("game_type");
-        String phase = playoffLabel(round);
-        TextView eyebrow = Ui.text(this, "SEZON " + season + "  /  " + (phase.isEmpty() ? "TYDZIEŃ " + week : phase.toUpperCase(new Locale("pl", "PL"))), 12, Ui.MINT, true);
-        eyebrow.setLetterSpacing(0.12f);
-        content.addView(eyebrow);
-        Ui.gap(content, this, 8);
-        content.addView(Ui.text(this, "Nadchodzące mecze", 28, Ui.WHITE, true));
-        Ui.gap(content, this, 18);
-        JSONArray games = listedGames;
-        if (games == null || games.length() == 0) {
-            content.addView(Ui.text(this, "Brak zaplanowanych spotkań w aktualnym pliku.", 15, Ui.MUTED, false));
-            return;
-        }
+        JSONArray games = forecast.optJSONArray("games");
         ArrayList<JSONObject> upcoming = new ArrayList<>();
-        for (int i = 0; i < games.length(); i++) {
-            JSONObject game = games.optJSONObject(i);
-            if (game != null && isStillUpcoming(game)) upcoming.add(game);
+        if (games != null) {
+            for (int i = 0; i < games.length(); i++) {
+                JSONObject game = games.optJSONObject(i);
+                if (game != null && isStillUpcoming(game)) upcoming.add(game);
+            }
         }
-        upcoming.sort(Comparator.comparing(g -> g.optString("gameday")));
-        if (upcoming.isEmpty()) {
-            content.addView(Ui.text(this, "W tym pliku nie ma już nadchodzących spotkań. Nowe prognozy pojawią się po publikacji kolejnej kolejki.", 15, Ui.MUTED, false));
-            return;
-        }
-        addGameCard(upcoming.get(0), true);
-        if (upcoming.size() > 1) {
-            Ui.gap(content, this, 24);
-            content.addView(Ui.text(this, "Kolejne spotkania", 19, Ui.WHITE, true));
-            Ui.gap(content, this, 10);
-            for (int i = 1; i < upcoming.size(); i++) addGameCard(upcoming.get(i), false);
-        }
+        upcoming.sort(Comparator.comparing((JSONObject game) -> MatchDesign.day(game),
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(
+                        game -> MatchDesign.kickoff(game) == null ? "99:99" : MatchDesign.time(game)));
+        matchSchedule.render(this, content, forecast, upcoming, this::openGame, this::render);
     }
 
     private boolean isStillUpcoming(JSONObject game) {
@@ -204,10 +148,10 @@ public class MainActivity extends Activity {
             JSONObject result = recentGames.optJSONObject(i);
             if (result != null && game.optString("game_id").equals(result.optString("game_id"))) return false;
         }
-        try {
-            LocalDate day = LocalDate.parse(game.optString("gameday"));
-            return !day.isBefore(LocalDate.now(ZoneId.of("Europe/Warsaw")).minusDays(1));
-        } catch (Exception ignored) { return true; }
+        java.time.ZonedDateTime kickoff = MatchDesign.kickoff(game);
+        if (kickoff != null) return kickoff.toInstant().isAfter(Instant.now());
+        LocalDate day = MatchDesign.day(game);
+        return day == null || !day.isBefore(LocalDate.now(ZoneId.of("Europe/Warsaw")).minusDays(1));
     }
 
     public static String playoffLabel(String type) {
@@ -216,84 +160,6 @@ public class MainActivity extends Activity {
         if ("CON".equals(type)) return "Finał konferencji";
         if ("SB".equals(type)) return "Super Bowl";
         return "";
-    }
-
-    private void addGameCard(JSONObject game, boolean featured) {
-        String away = game.optString("away_team");
-        String home = game.optString("home_team");
-        double pHome = game.optDouble("prob_home", 0.5);
-        double pAway = 1 - pHome;
-        LinearLayout card = Ui.column(this);
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, featured ? 18 : 14), Ui.dp(this, 16), Ui.dp(this, featured ? 18 : 14));
-        card.setBackground(Ui.outline(featured ? Ui.SURFACE : Ui.BG, featured ? Ui.MINT : Ui.SURFACE_ALT, this));
-        TextView date = Ui.text(this, (featured ? "NASTĘPNY MECZ  •  " : "") + gameDate(game.optString("gameday")), 12, featured ? Ui.MINT : Ui.MUTED, true);
-        date.setLetterSpacing(0.05f);
-        card.addView(date);
-        Ui.gap(card, this, featured ? 18 : 12);
-
-        LinearLayout teams = Ui.row(this);
-        teams.addView(teamBlock(away, true, featured), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView at = Ui.text(this, "@", 16, Ui.MUTED, false);
-        at.setGravity(Gravity.CENTER);
-        teams.addView(at, new LinearLayout.LayoutParams(Ui.dp(this, 28), -2));
-        teams.addView(teamBlock(home, false, featured), new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(teams);
-        Ui.gap(card, this, featured ? 18 : 12);
-
-        TextView scoreLabel = Ui.text(this, "PROGNOZA PUNKTÓW", 11, Ui.MUTED, true);
-        scoreLabel.setGravity(Gravity.CENTER);
-        card.addView(scoreLabel);
-        TextView score = Ui.text(this, String.format(Locale.US, "%.1f  –  %.1f", game.optDouble("away_points"), game.optDouble("home_points")), featured ? 32 : 24, Ui.WHITE, true);
-        score.setGravity(Gravity.CENTER);
-        card.addView(score);
-        Ui.gap(card, this, 12);
-        addProbabilityBar(card, pAway, pHome, away, home);
-        Ui.gap(card, this, featured ? 14 : 9);
-        TextView action = Ui.text(this, "Zobacz analizę meczu  ›", 13, Ui.MINT, true);
-        action.setGravity(Gravity.END);
-        card.addView(action);
-        card.setOnClickListener(v -> openGame(game));
-        card.setContentDescription("Analiza meczu " + away + " kontra " + home);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, 0, 0, Ui.dp(this, 11));
-        content.addView(card, params);
-    }
-
-    private LinearLayout teamBlock(String code, boolean left, boolean featured) {
-        LinearLayout block = Ui.column(this);
-        block.setGravity(left ? Gravity.START : Gravity.END);
-        ImageView logo = new ImageView(this);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        TextView fallback = Ui.text(this, code, featured ? 25 : 20, Ui.WHITE, true);
-        fallback.setGravity(Gravity.CENTER);
-        int side = Ui.dp(this, featured ? 58 : 40);
-        block.addView(logo, new LinearLayout.LayoutParams(side, side));
-        block.addView(fallback, new LinearLayout.LayoutParams(side, side));
-        TeamLogos.bind(this, logo, fallback, code);
-        TextView name = Ui.text(this, code, featured ? 23 : 19, Ui.WHITE, true);
-        block.addView(name);
-        return block;
-    }
-
-    private void addProbabilityBar(LinearLayout card, double pAway, double pHome, String away, String home) {
-        LinearLayout labels = Ui.row(this);
-        TextView left = Ui.text(this, String.format(Locale.US, "%s  %.1f%%", away, 100 * pAway), 13, Ui.MINT, true);
-        TextView right = Ui.text(this, String.format(Locale.US, "%.1f%%  %s", 100 * pHome, home), 13, Ui.CYAN, true);
-        right.setGravity(Gravity.END);
-        labels.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        labels.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(labels);
-        Ui.gap(card, this, 6);
-        LinearLayout bar = Ui.row(this);
-        View awaySide = new View(this);
-        awaySide.setBackground(Ui.background(Ui.MINT, 4, this));
-        View homeSide = new View(this);
-        homeSide.setBackground(Ui.background(Ui.CYAN, 4, this));
-        bar.addView(awaySide, new LinearLayout.LayoutParams(0, Ui.dp(this, 7), (float) Math.max(0.01, pAway)));
-        bar.addView(homeSide, new LinearLayout.LayoutParams(0, Ui.dp(this, 7), (float) Math.max(0.01, pHome)));
-        card.addView(bar);
-        Ui.gap(card, this, 5);
-        card.addView(Ui.text(this, "Prawdopodobieństwo zwycięstwa według modelu", 11, Ui.MUTED, false));
     }
 
     private void openGame(JSONObject game) {
@@ -306,7 +172,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { detail = game; }
         intent.putExtra("game", detail.toString());
         intent.putExtra("snapshot", forecast.optString("source_retrieved_utc"));
-        startActivity(intent);
+        startActivityForResult(intent, GAME_DETAIL);
     }
 
     private void renderResults() {
@@ -516,7 +382,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_FILE || resultCode != RESULT_OK || data == null) return;
+        if (resultCode != RESULT_OK || data == null) return;
+        if (requestCode == GAME_DETAIL) {
+            selectTab(data.getIntExtra(SELECT_TAB, -1));
+            return;
+        }
+        if (requestCode != PICK_FILE) return;
         try {
             Uri uri = data.getData();
             JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
