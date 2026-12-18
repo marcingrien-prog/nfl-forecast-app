@@ -145,6 +145,7 @@ final class MatchSchedule {
             chances.setGravity(Gravity.CENTER);
             info.addView(chances);
         }
+        SignalPanel.summary(activity, info, game);
         Ui.gap(info, activity, 7);
         TextView action = Ui.text(activity, "Otwórz analizę", 15, Ui.BG, true);
         action.setGravity(Gravity.CENTER);
@@ -180,9 +181,10 @@ final class MatchSchedule {
             comparison.setGravity(Gravity.CENTER);
             caption.addView(comparison);
         }
+        String signals = showPicks ? "" : SignalPanel.summary(activity, caption, game);
         row.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(MatchDesign.logo(activity, home, 33), new LinearLayout.LayoutParams(size, size));
-        row.setContentDescription("Otwórz analizę: " + MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home));
+        row.setContentDescription("Otwórz analizę: " + MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home) + " " + signals);
         row.setFocusable(true);
         row.setOnClickListener(v -> openGame.accept(game));
         return row;
