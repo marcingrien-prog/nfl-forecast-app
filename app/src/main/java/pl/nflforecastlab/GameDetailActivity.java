@@ -75,6 +75,8 @@ public class GameDetailActivity extends Activity {
         content.addView(banner);
 
         renderConclusion(pHome, away, home, game.optJSONObject("analysis"));
+        SignalPanel.details(this, content, game);
+        renderUpdates(away, home);
         renderPregameAnalysis(game.optJSONObject("analysis"));
 
         Ui.gap(content, this, 16);
@@ -181,6 +183,81 @@ public class GameDetailActivity extends Activity {
         statistics.addView(Ui.text(this, method, 14, Ui.WHITE, false));
         Ui.gap(statistics, this, 17);
         statistics.addView(Ui.text(this, "Źródło: nflverse (CC BY 4.0)  •  Dane: " + MainActivity.snapshotDate(snapshot == null ? "" : snapshot), 11, Ui.MUTED, false));
+    }
+
+    private void renderUpdates(String away, String home) {
+        JSONArray updates = game.optJSONArray("intel_history");
+        if (updates == null || updates.length() == 0) return;
+        LinearLayout box = Ui.column(this);
+        int pad = Ui.dp(this, 15);
+        box.setPadding(pad, pad, pad, pad);
+        box.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, this));
+        box.addView(MatchDesign.heading(this, "Przed meczem", 20));
+        int shown = 0;
+        for (int i = updates.length() - 1; i >= 0 && shown < 3; i--) {
+            JSONObject r = updates.optJSONObject(i);
+            if (r == null) continue;
+            String key = r.optString("stage");
+            String title;
+            Uri link = null;
+            if ("opening".equals(key)) title = "Pierwsza prognoza";
+            else if ("day".equals(key)) title = "Dzień przed meczem";
+            else if ("official".equals(key) && r.optJSONObject("official") != null) {
+                link = httpsSource(r.optJSONObject("official").optString("url"));
+                if (link == null || !"www.nfl.com".equals(link.getHost())) continue;
+                title = "Listy nieaktywnych NFL";
+            } else continue;
+            double p = r.optDouble("prob_home");
+            if (!Double.isFinite(p) || p < 0 || p > 1) continue;
+            shown++;
+            Ui.gap(box, this, 12);
+            Ui.divider(box, this);
+            Ui.gap(box, this, 9);
+            box.addView(Ui.text(this, title, 15, Ui.MINT, true));
+            box.addView(Ui.text(this, MainActivity.snapshotDate(r.optString("recorded_utc")) + "  •  czas polski", 12, Ui.MUTED, false));
+            Ui.gap(box, this, 5);
+            box.addView(Ui.text(this, String.format(MatchDesign.PL, "%s %.1f%%   ·   %s %.1f%%",
+                    away, 100*(1-p), home, 100*p), 15, Ui.WHITE, true));
+            JSONObject qb = r.optJSONObject("qb");
+            if (qb != null && qb.length() > 0) {
+                for (String side : new String[]{"away", "home"}) {
+                    String name = qb.optString(side);
+                    if (!name.isEmpty()) box.addView(Ui.text(this, ("home".equals(side) ? home : away)
+                            + "  ·  QB na liście składu  " + name, 13, Ui.MUTED, false));
+                }
+            }
+            for (String field : new String[]{"changes", "inactive_roles"}) {
+                JSONArray entries = r.optJSONArray(field);
+                if (entries == null) continue;
+                for (int j = 0; j < entries.length() && j < 12; j++) {
+                    JSONObject item = entries.optJSONObject(j);
+                    if (item == null) continue;
+                    String team = "home".equals(item.optString("side")) ? home : away;
+                    String text = "changes".equals(field) ? item.optString("before") + " → " + item.optString("after")
+                            : item.optString("name") + " na liście nieaktywnych";
+                    box.addView(Ui.text(this, team + "  ·  " + item.optString("role") + "  " + text, 14, Ui.WHITE, false));
+                }
+            }
+            double test = r.optDouble("scenario_home");
+            if (Double.isFinite(test) && test >= 0 && test <= 1) {
+                box.addView(Ui.text(this, String.format(MatchDesign.PL,
+                        "Test wpływu QB  ·  %s %.1f%%  /  %s %.1f%%", away, 100*(1-test), home, 100*test),
+                        13, Ui.CYAN, false));
+            }
+            if (link != null) {
+                final Uri source = link;
+                TextView action = Ui.text(this, "Zobacz listy na NFL.com  ↗", 14, Ui.MINT, true);
+                action.setMinHeight(Ui.dp(this, 48));
+                action.setGravity(Gravity.CENTER_VERTICAL);
+                action.setOnClickListener(v -> openSource(source));
+                box.addView(action);
+            }
+        }
+        if (shown == 0) return;
+        Ui.gap(box, this, 10);
+        box.addView(Ui.text(this, "Kolejność na liście składu nie potwierdza występu. Test wpływu QB jest eksperymentalny i nie zmienia głównej prognozy.", 12, Ui.MUTED, false));
+        Ui.gap(content, this, 14);
+        content.addView(box);
     }
 
     private void renderPregameAnalysis(JSONObject analysis) {
@@ -331,4 +408,5 @@ public class GameDetailActivity extends Activity {
         Ui.gap(statistics, this, 10);
     }
 }
+
 
