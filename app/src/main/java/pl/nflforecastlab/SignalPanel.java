@@ -25,7 +25,7 @@ final class SignalPanel {
     static String summary(Activity a, LinearLayout parent, JSONObject game) {
         SignalSplit split = parse(game);
         if (split == null) return "";
-        String label = "SPLOT  ·  " + split.label;
+        String label =  "4 sygnały SPLOT  ·  " + split.label;
         TextView text = Ui.text(a, label, 13, accent(split), true);
         text.setGravity(Gravity.CENTER);
         Ui.gap(parent, a, 3);
@@ -41,7 +41,7 @@ final class SignalPanel {
         int pad = Ui.dp(a, 15);
         box.setPadding(pad, pad, pad, pad);
         box.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, a));
-        box.addView(Ui.text(a, "SPLOT  /  ZGODNOŚĆ SYGNAŁÓW", 12, Ui.MUTED, true));
+        box.addView(Ui.text(a, "4 SYGNAŁY SPLOT  /  INFORMACYJNIE", 12, Ui.MUTED, true));
         Ui.gap(box, a, 4);
         box.addView(Ui.text(a, split.label, 21, accent(split), true));
         Ui.gap(box, a, 10);
@@ -57,7 +57,7 @@ final class SignalPanel {
             box.addView(row);
         }
         Ui.gap(box, a, 6);
-        box.addView(Ui.text(a, "Każdy sygnał wskazuje drużynę na podstawie wcześniejszych spotkań. "
+        box.addView(Ui.text(a,  "Te cztery sygnały są osobne od głosowania siedmiu wersji SPLOT. "
                 + "Sygnały korzystają częściowo z tych samych akcji. Ich zgodność nie zmienia procentowych szans w prognozie aplikacji.",
                 13, Ui.MUTED, false));
         parent.addView(box);

@@ -1,0 +1,44 @@
+package pl.nflforecastlab;
+
+import org.json.JSONObject;
+import java.util.Locale;
+
+final class SevenPick {
+    private static final String[] KEYS = {"v1", "v4", "v5", "v6", "v7", "v8", "v12"};
+    final String winner, label, explanation;
+    final boolean voted, changed, missing;
+
+    static SevenPick of(JSONObject game) { return new SevenPick(game); }
+
+    private SevenPick(JSONObject game) {
+        Reliability r = Reliability.of(game);
+        String home = game == null ? "" : game.optString("home_team");
+        String away = game == null ? "" : game.optString("away_team");
+        boolean valid = r.available && home.matches("[A-Z]{2,3}") && away.matches("[A-Z]{2,3}") && !home.equals(away);
+        String favorite = !valid || r.chance == .5 ? "" : game.optDouble("prob_home") > .5 ? home : away;
+        int week = valid ? game.optInt("week") : 0;
+        int season = valid ? game.optInt("season") : 0;
+        boolean eligible = valid && r.chance < .65 && season >= 2005 && week > 0
+                && week <= (season < 2021 ? 17 : 18) && "REG".equals(game.optString("game_type", "REG"));
+        JSONObject votes = eligible ? game.optJSONObject("splot_seven_v1") : null;
+        String id = String.format(Locale.ROOT, "%d_%02d_%s_%s", season, week, away, home);
+        int h = 0, a = 0;
+        if (votes != null && id.equals(game.optString("game_id")) && id.equals(votes.optString("game_id"))) {
+            for (String key : KEYS) {
+                String choice = votes.optString(key);
+                if (home.equals(choice)) h++;
+                if (away.equals(choice)) a++;
+            }
+        }
+        voted = h + a == 7;
+        missing = eligible && !voted;
+        winner = voted ? (h > a ? home : away) : favorite;
+        changed = voted && !favorite.isEmpty() && !favorite.equals(winner);
+        label = !valid ? "" : voted ? "Typ SPLOT · " + winner + "  " + Math.max(h,a) + "–" + Math.min(h,a)
+                : winner.isEmpty() ? "Brak faworyta" : "Typ modelu · " + winner;
+        explanation = voted ? (changed ? "Model wskazuje " + favorite + ". " : "")
+                + "Poniżej 65% decyduje siedem głosów SPLOT. Procenty dotyczą modelu."
+                : missing ? "Brakuje pełnego głosowania SPLOT. Pokazujemy wynik modelu." : "";
+    }
+}
+

@@ -22,7 +22,7 @@ final class PerformancePanel {
     void render(Context ctx, LinearLayout content, JSONObject report, Runnable redraw) {
         content.addView(Ui.text(ctx, "Skuteczność prognoz", 28, Ui.WHITE, true));
         Ui.gap(content, ctx, 8);
-        content.addView(Ui.text(ctx, "Oficjalny feed NFL Prognozy • prognozy zapisane przed meczem", 13, Ui.MUTED, false));
+        content.addView(Ui.text(ctx, "Model bazowy • prognozy zapisane przed meczem. Typy SPLOT i rekonstrukcje historyczne są poza tym zestawieniem.", 13, Ui.MUTED, false));
         Ui.gap(content, ctx, 16);
         if (report == null) {
             content.addView(Ui.text(ctx, "Raport pojawi się po synchronizacji.", 15, Ui.MUTED, false));
@@ -228,4 +228,3 @@ final class PerformancePanel {
         return view;
     }
 }
-

@@ -14,3 +14,16 @@ Workflow `Build signed private release` buduje APK tylko po ręcznym uruchomieni
 
 Źródło danych: nflverse i Lee Sharpe, [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). Prognozy i wskaźniki wyliczono z danych źródłowych. Kod aplikacji pozostaje w tym prywatnym repozytorium, a publicznie dostępny jest tylko feed prognoz i jego kod przeliczania.
 
+## Cztery sygnały informacyjne SPLOT
+
+W terminarzu opcjonalna etykieta pokazuje podział czterech sygnałów SPLOT. W szczegółach widać wskazania bilansu punktów, wszystkich akcji, gry podaniowej oraz serii i reakcji rywala. Zgodność jest niezależna od sekcji porównującej Elo z modelem sytuacyjnym. Nie zmienia prognozy. Dane starsze, niepełne, z obcym kodem drużyny i mecze play-off nie pokazują panelu.
+
+Przed wydaniem sprawdź wersję z generatorem splot_signals_v1 w nfl-forecast-feed. Importowany JSON musi pasować do swojej migawki. Nie przenoś samych sygnałów między różnymi wersjami danych. Test podziału głosów w tests/SplitTest.java można uruchomić zwykłym JDK razem z SignalSplit.java. Na Androidzie sprawdź terminarz, szczegóły, wersję offline i przejście ze starszego pliku.
+
+## Wersja 0.4.0
+
+Terminarz i ranking używają tych samych prawdopodobieństw. Od 80% model wyróżnia spotkanie REG poza ostatnią kolejką. Procenty dotyczą wyłącznie modelu. Historia w Reliability.java pochodzi z rekonstrukcji do W14 2026. Przy aktualizacji danych uruchom prywatny generator v22/export_reliability.py. Statystyki oficjalnego źródła nie rozliczają siedmiu głosów.
+
+Poniżej 65% w REG o typie decydują minimum cztery z siedmiu głosów. Opcjonalny obiekt splot_seven_v1 zawiera game_id i kody drużyn pod kluczami v1, v4, v5, v6, v7, v8, v12. Brak lub błąd oznacza powrót do typu modelu. Pakiet W15 jest w zasobach. Dla kolejnych tygodni w prywatnym laboratorium po wygenerowaniu siedmiu tabel należy uruchomić research/splot/export_seven.py z wejściowym i wyjściowym plikiem prognoz JSON. Wczytanie gotowego pliku w sekcji informacji zachowuje głosy także po odświeżeniu tej samej kolejki. Nie wstawiaj do feedu danych prywatnych.
+
+Pierwsza prognoza z domyślnego źródła pobrana przed kickoffem jest zapisywana lokalnie w private_predictions_v1. W18 2026 dla grupy od 65% zawiera też próbny wynik modelu z badania 52. Wpisy nie są wysyłane. Automatyczna kopia zapasowa Android jest wyłączona.

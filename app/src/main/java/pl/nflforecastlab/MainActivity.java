@@ -41,6 +41,33 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private final MatchSchedule matchSchedule = new MatchSchedule();
     private JSONObject forecast;
+    private final java.util.Map<String, JSONObject> ballots = new java.util.HashMap<>();
+
+    private void rememberBallots(JSONObject source) {
+        JSONArray rows = source.optJSONArray("games");
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject g = rows.optJSONObject(i);
+            if (g == null) continue;
+            JSONObject set = g.optJSONObject("splot_seven_v1");
+            if (set != null && g.optString("game_id").equals(set.optString("game_id")))
+                ballots.put(g.optString("game_id"), set);
+        }
+    }
+
+    private void prepareRound() {
+        if (forecast == null) return;
+        JSONArray rows = forecast.optJSONArray("games");
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject g = rows.optJSONObject(i);
+            if (g == null) continue;
+            try {
+                if (g.isNull("season")) g.put("season", forecast.optInt("season"));
+                if (g.isNull("week")) g.put("week", forecast.optInt("week"));
+                JSONObject set = ballots.get(g.optString("game_id"));
+                if (set != null && !g.has("splot_seven_v1")) g.put("splot_seven_v1", set);
+            } catch (org.json.JSONException ignored) { }
+        }
+    }
     private JSONObject performance;
     private final PerformancePanel performancePanel = new PerformancePanel();
     private boolean loadingPerformance;
@@ -52,8 +79,21 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         try {
             String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
-            if (saved == null) saved = read(getAssets().open("initial_forecasts.json"));
+            String initial = read(getAssets().open("initial_forecasts.json"));
+            rememberBallots(new JSONObject(initial));
+            try {
+                JSONObject cached = new JSONObject(getPreferences(MODE_PRIVATE).getString("ballots_v1", "{}"));
+                java.util.Iterator<String> keys = cached.keys();
+                while (keys.hasNext()) {
+                    String id = keys.next();
+                    JSONObject set = cached.optJSONObject(id);
+                    if (set != null && id.equals(set.optString("game_id"))) ballots.put(id, set);
+                }
+            } catch (org.json.JSONException invalidCache) { /* Optional data. */ }
+            if (saved == null) saved = initial;
             forecast = new JSONObject(saved);
+            rememberBallots(forecast);
+            prepareRound();
             recentGames = new JSONArray(getPreferences(MODE_PRIVATE).getString("recent_games", "[]"));
         } catch (Exception ignored) { forecast = null; }
         try {
@@ -134,7 +174,8 @@ public class MainActivity extends Activity {
         if (games != null) {
             for (int i = 0; i < games.length(); i++) {
                 JSONObject game = games.optJSONObject(i);
-                if (game != null && isStillUpcoming(game)) upcoming.add(game);
+                if (game == null || !isStillUpcoming(game)) continue;
+                upcoming.add(game);
             }
         }
         upcoming.sort(Comparator.comparing((JSONObject game) -> MatchDesign.day(game),
@@ -162,7 +203,7 @@ public class MainActivity extends Activity {
         return "";
     }
 
-    private void openGame(JSONObject game) {
+    private void openGame(JSONObject game, int rank, int total) {
         Intent intent = new Intent(this, GameDetailActivity.class);
         JSONObject detail;
         try {
@@ -171,6 +212,10 @@ public class MainActivity extends Activity {
             if (!detail.has("week")) detail.put("week", forecast.optInt("week"));
         } catch (Exception ignored) { detail = game; }
         intent.putExtra("game", detail.toString());
+        if (rank > 0) {
+            intent.putExtra("rank", rank);
+            intent.putExtra("rankTotal", total);
+        }
         intent.putExtra("snapshot", forecast.optString("source_retrieved_utc"));
         startActivityForResult(intent, GAME_DETAIL);
     }
@@ -208,7 +253,9 @@ public class MainActivity extends Activity {
         infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
         infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
         infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
-        infoLine("Modele", "Prognoza zwycięzcy łączy Elo z modelem sytuacyjnym; model punktów Ridge");
+        infoLine("Szanse i typy", "Elo i model sytuacyjny wyznaczają szanse. Poniżej 65% o typie w sezonie zasadniczym decyduje większość z siedmiu głosów SPLOT, jeśli dostępny jest pełny zestaw. Głosowanie nie zmienia procentów. Punkty prognozuje model Ridge.");
+        infoLine("Skuteczność", "Zakładka Skuteczność rozlicza prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z symulacji i są liczone osobno.");
+        infoLine("Historia prywatna", "Pierwszą prognozę pobraną z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 równolegle sprawdzamy korektę ryzyka bez zmiany widocznych szans.");
         infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
         Ui.gap(content, this, 16);
         TextView importButton = Ui.text(this, "Wczytaj plik prognoz JSON", 15, Ui.MINT, true);
@@ -265,7 +312,12 @@ public class MainActivity extends Activity {
                 if (next.optInt("schema_version", 0) < 1 || next.optInt("schema_version", 0) > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy plik prognoz");
                 forecastOk = true;
                 getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
-                runOnUiThread(() -> { forecast = next; render(); });
+                runOnUiThread(() -> {
+                    forecast = next;
+                    prepareRound();
+                    if (DEFAULT_FEED.equals(endpoint)) ForecastLog.capture(this, forecast);
+                    render();
+                });
             } catch (Exception ignored) { }
             try {
                 String csv = download("https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv");
@@ -393,6 +445,9 @@ public class MainActivity extends Activity {
             JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
             if (next.optInt("schema_version") < 1 || next.optInt("schema_version") > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy format");
             forecast = next;
+            rememberBallots(next);
+            getPreferences(MODE_PRIVATE).edit().putString("ballots_v1", new JSONObject(ballots).toString()).apply();
+            prepareRound();
             getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).apply();
             selectedTab = 0;
             render();
@@ -413,4 +468,3 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { return "nieznanej daty"; }
     }
 }
-

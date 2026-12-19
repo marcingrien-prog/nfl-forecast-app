@@ -35,7 +35,7 @@ public class GameDetailActivity extends Activity {
         back.setGravity(Gravity.CENTER_VERTICAL);
         back.setContentDescription("Wróć do meczów");
         back.setOnClickListener(v -> finish());
-        toolbar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 48)));
+        toolbar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
         TextView title = MatchDesign.heading(this, "NFL Prognozy", 22);
         toolbar.addView(title);
         root.addView(toolbar);
@@ -59,14 +59,14 @@ public class GameDetailActivity extends Activity {
     private void render() {
         String away = game.optString("away_team");
         String home = game.optString("home_team");
-        double pHome = game.optDouble("prob_home", 0.5);
+        double pHome = game.optDouble("prob_home");
         double pAway = 1 - pHome;
         double awayPoints = game.optDouble("away_points");
         double homePoints = game.optDouble("home_points");
         String playoffRound = MainActivity.playoffLabel(game.optString("game_type"));
 
         content.addView(MatchDesign.heading(this,
-                MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home), 29));
+                MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home), 28));
         Ui.gap(content, this, 5);
         content.addView(Ui.text(this, MatchDesign.dateLine(game), 13, Ui.MUTED, true));
         Ui.gap(content, this, 10);
@@ -79,6 +79,7 @@ public class GameDetailActivity extends Activity {
         renderUpdates(away, home);
         renderPregameAnalysis(game.optJSONObject("analysis"));
 
+        if (!Double.isFinite(pHome) || pHome < 0 || pHome > 1) return;
         Ui.gap(content, this, 16);
         LinearLayout disclosure = Ui.column(this);
         disclosure.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, this));
@@ -107,63 +108,150 @@ public class GameDetailActivity extends Activity {
     }
 
     private void renderConclusion(double pHome, String away, String home, JSONObject analysis) {
-        double favoriteChance = Math.max(pHome, 1 - pHome);
-        String favorite = MatchDesign.teamName(pHome > .5 ? home : away);
-        String headline = favoriteChance <= .55 ? "Model przewiduje wyrównany mecz"
-                : favoriteChance >= .70 ? "Wyraźna przewaga " + favorite : favorite + " z przewagą w prognozie";
-        Ui.gap(content, this, 16);
-        LinearLayout row = Ui.row(this);
-        row.setGravity(Gravity.TOP);
-        View marker = new View(this);
-        marker.setBackgroundColor(Ui.MINT);
-        row.addView(marker, new LinearLayout.LayoutParams(Ui.dp(this, 4), -1));
-        LinearLayout text = Ui.column(this);
-        text.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        text.addView(MatchDesign.heading(this, headline, 28));
+        Reliability rating = Reliability.of(game);
+        SevenPick pick = SevenPick.of(game);
+        Ui.gap(content, this, 12);
+        if (!rating.available) {
+            content.addView(MatchDesign.heading(this, "Brak prognozy", 22));
+            return;
+        }
+
+        TextView caption = Ui.text(this, "SZANSE WEDŁUG MODELU", 13, Ui.MUTED, true);
+        caption.setGravity(Gravity.CENTER);
+        content.addView(caption);
+        Ui.gap(content, this, 4);
+        LinearLayout odds = Ui.row(this);
+        addChance(odds, away, 1 - pHome);
+        addChance(odds, home, pHome);
+        content.addView(odds);
+        Ui.gap(content, this, 9);
+        if (pHome > 0 && pHome < 1) {
+            LinearLayout bar = Ui.row(this);
+            bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            for (double chance : new double[]{1 - pHome, pHome}) {
+                View segment = new View(this);
+                segment.setBackgroundColor(chance > .5 ? Ui.CYAN : Ui.SURFACE_ALT);
+                bar.addView(segment, new LinearLayout.LayoutParams(0, Ui.dp(this, 5), (float) chance));
+            }
+            content.addView(bar);
+        }
+
+        Ui.gap(content, this, 14);
+        LinearLayout box = Ui.column(this);
+        int pad = Ui.dp(this, 15);
+        int amber = 0xFFFFD28B;
+        box.setPadding(pad, pad, pad, pad);
+        box.setBackground(Ui.outline(Ui.SURFACE, rating.lastWeek ? amber :
+                rating.featured ? Ui.MINT : Ui.SURFACE_ALT, this));
+        content.addView(box);
+        if (rating.featured) {
+            box.addView(Ui.text(this, "★  WYRÓŻNIENIE", 13, Ui.MINT, true));
+            Ui.gap(box, this, 4);
+        }
+        TextView selection = MatchDesign.heading(this, pick.label, 25);
+        if (pick.voted) selection.setTextColor(Ui.CYAN);
+        box.addView(selection);
+        if (!pick.explanation.isEmpty()) {
+            Ui.gap(box, this, 5);
+            box.addView(Ui.text(this, pick.explanation, 14, pick.missing || pick.changed ? amber : Ui.WHITE, false));
+        }
+        Ui.gap(box, this, 12);
+        Ui.divider(box, this);
+        Ui.gap(box, this, 12);
+
+        String favorite = pHome > .5 ? home : away;
+        String subject = pHome == .5 ? "MODEL" : "MODEL  ·  " + favorite;
+        int rank = getIntent().getIntExtra("rank", 0);
+        int total = getIntent().getIntExtra("rankTotal", 0);
+        if (rank > 0 && rank <= total) subject += "   /   RANKING  " + rank + " z " + total;
+        box.addView(Ui.text(this, subject, 13, Ui.MUTED, true));
+        Ui.gap(box, this, 4);
+        box.addView(Ui.text(this, rating.label, 18, rating.lastWeek ? amber :
+                rating.featured ? Ui.MINT : Ui.WHITE, true));
+        if (!rating.warning.isEmpty()) {
+            Ui.gap(box, this, 6);
+            box.addView(Ui.text(this, rating.warning, 14, amber, false));
+        }
+        if (pHome != .5) {
+            Ui.gap(box, this, 6);
+            box.addView(Ui.text(this, String.format(MatchDesign.PL,
+                    "Ryzyko porażki %s według modelu  ·  %.1f%%",
+                    favorite, 100 * (1 - rating.chance)), 14, Ui.WHITE, false));
+        }
+        if (!rating.history.isEmpty()) {
+            Ui.gap(box, this, 12);
+            box.addView(Ui.text(this, "HISTORYCZNA TRAFNOŚĆ MODELU", 13, Ui.MUTED, true));
+            Ui.gap(box, this, 4);
+            box.addView(Ui.text(this, rating.history, 14, Ui.WHITE, false));
+        }
         String reason = analysis == null ? "" : optionalText(analysis, "model_reason");
         if (!reason.isEmpty()) {
-            Ui.gap(text, this, 6);
+            Ui.gap(content, this, 14);
             TextView reasonView = Ui.text(this, reason, 15, Ui.WHITE, false);
             reasonView.setLineSpacing(Ui.dp(this, 2), 1f);
-            text.addView(reasonView);
+            content.addView(reasonView);
         }
-        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(row);
+        if (snapshot != null && !snapshot.isEmpty()) {
+            Ui.gap(content, this, 8);
+            content.addView(Ui.text(this, "Dane z " + MainActivity.snapshotDate(snapshot)
+                    + "  ·  czas polski", 13, Ui.MUTED, false));
+        }
+    }
+
+    private void addChance(LinearLayout row, String team, double chance) {
+        LinearLayout column = Ui.column(this);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.addView(Ui.text(this, team, 14, Ui.WHITE, true));
+        String value = String.format(MatchDesign.PL, "%.1f%%", 100 * chance);
+        column.addView(Ui.text(this, value, 23, chance > .5 ? Ui.CYAN : Ui.WHITE, true));
+        column.setContentDescription(MatchDesign.teamName(team) + ", szansa wygranej " + value);
+        row.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private boolean hasProbability(String key) {
+        double value = game.optDouble(key);
+        return value >= 0 && value <= 1;
     }
 
     private void renderStatistics(String away, String home, double awayPoints, double homePoints, String playoffRound) {
-        Ui.gap(statistics, this, 16);
-        section(statistics, "Prognozowane średnie punkty");
-        statistics.addView(Ui.text(this, String.format(MatchDesign.PL, "%s %.1f  –  %.1f %s",
-                away, awayPoints, homePoints, home), 24, Ui.WHITE, true));
-        Ui.gap(statistics, this, 26);
-        section(statistics, "Analiza punktowa");
-        double gap = Math.abs(awayPoints - homePoints);
-        String leader = awayPoints >= homePoints ? away : home;
-        metric("Przewaga w średniej punktów", String.format(MatchDesign.PL, "%s  +%.1f pkt", leader, gap));
-        metric("Suma średnich punktów", String.format(MatchDesign.PL, "%.1f pkt", awayPoints + homePoints));
-        statistics.addView(Ui.text(this, "To różnica i suma prognozowanych średnich. Nie oznaczają szansy na dokładny wynik ani osobnej prognozy sumy punktów.", 12, Ui.MUTED, false));
-
-        Ui.gap(statistics, this, 26);
-        section(statistics, "Zakres punktów 80%");
-        range(away, game.optDouble("away_points_80_low"), game.optDouble("away_points_80_high"), Ui.MINT);
-        range(home, game.optDouble("home_points_80_low"), game.optDouble("home_points_80_high"), Ui.CYAN);
-        statistics.addView(Ui.text(this, "Każdy zakres dotyczy punktów jednej drużyny osobno. Historyczne pokrycie takich zakresów wyniosło około 81%; nie jest to 80% szans na podany wynik meczu.", 12, Ui.MUTED, false));
-
-        if (game.has("prob_home_elo")) {
+        if (Double.isFinite(awayPoints) && Double.isFinite(homePoints)) {
+            Ui.gap(statistics, this, 16);
+            section(statistics, "Prognozowane średnie punkty");
+            statistics.addView(Ui.text(this, String.format(MatchDesign.PL, "%s %.1f  –  %.1f %s",
+                    away, awayPoints, homePoints, home), 24, Ui.WHITE, true));
             Ui.gap(statistics, this, 26);
-            section(statistics, game.has("prob_home_situational") ? "Składowe prognozy" : "Punkt odniesienia: Elo");
-            double eloHome = game.optDouble("prob_home_elo", 0.5);
+            section(statistics, "Analiza punktowa");
+            double gap = Math.abs(awayPoints - homePoints);
+            String leader = awayPoints >= homePoints ? away : home;
+            metric("Przewaga w średniej punktów", String.format(MatchDesign.PL, "%s  +%.1f pkt", leader, gap));
+            metric("Suma średnich punktów", String.format(MatchDesign.PL, "%.1f pkt", awayPoints + homePoints));
+            statistics.addView(Ui.text(this, "To różnica i suma prognozowanych średnich. Nie oznaczają szansy na dokładny wynik ani osobnej prognozy sumy punktów.", 12, Ui.MUTED, false));
+        }
+        if (Double.isFinite(game.optDouble("away_points_80_low"))
+                && Double.isFinite(game.optDouble("away_points_80_high"))
+                && Double.isFinite(game.optDouble("home_points_80_low"))
+                && Double.isFinite(game.optDouble("home_points_80_high"))) {
+            Ui.gap(statistics, this, 26);
+            section(statistics, "Zakres punktów 80%");
+            range(away, game.optDouble("away_points_80_low"), game.optDouble("away_points_80_high"), Ui.MINT);
+            range(home, game.optDouble("home_points_80_low"), game.optDouble("home_points_80_high"), Ui.CYAN);
+            statistics.addView(Ui.text(this, "Każdy zakres dotyczy punktów jednej drużyny osobno. Model nie podaje szansy na dokładny wynik meczu.", 12, Ui.MUTED, false));
+        }
+
+        if (hasProbability("prob_home_elo")) {
+            Ui.gap(statistics, this, 26);
+            section(statistics, hasProbability("prob_home_situational") ? "Składowe prognozy" : "Punkt odniesienia: Elo");
+            double eloHome = game.optDouble("prob_home_elo");
             probabilitySource("Elo", eloHome, away, home);
-            if (game.has("prob_home_situational")) {
-                double situationalHome = game.optDouble("prob_home_situational", 0.5);
+            if (hasProbability("prob_home_situational")) {
+                double situationalHome = game.optDouble("prob_home_situational");
                 Ui.gap(statistics, this, 14);
                 probabilitySource("Model sytuacyjny", situationalHome, away, home);
-                if (game.has("blend_weight_situational")) {
-                    double weight = game.optDouble("blend_weight_situational", 0.5);
+                if (hasProbability("blend_weight_situational")) {
+                    double weight = game.optDouble("blend_weight_situational");
                     Ui.gap(statistics, this, 14);
                     statistics.addView(Ui.text(this, String.format(MatchDesign.PL,
-                            "Wynik końcowy: %.0f%% Elo + %.0f%% model sytuacyjny.",
+                            "Wagi modelu  ·  %.0f%% Elo + %.0f%% model sytuacyjny.",
                             100 * (1 - weight), 100 * weight), 13, Ui.WHITE, false));
                 }
                 Ui.gap(statistics, this, 9);
