@@ -24,7 +24,7 @@ final class Blitz {
     static TextView title(Context c,String s,int size,int color){
         TextView t=Ui.text(c,s.toUpperCase(MatchDesign.PL),size,color,false);
         t.setTypeface(face(c,"bungee"));
-        t.setTextSkewX(-.14f);
+        t.getPaint().setTextSkewX(-.14f);
         t.setGravity(Gravity.CENTER);
         t.setPadding(Ui.dp(c,3),0,Ui.dp(c,4),0);
         return t;
