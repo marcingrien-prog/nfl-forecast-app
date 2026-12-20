@@ -22,7 +22,7 @@ final class PerformancePanel {
     void render(Context ctx, LinearLayout content, JSONObject report, Runnable redraw) {
         content.addView(Ui.text(ctx, "Skuteczność prognoz", 28, Ui.WHITE, true));
         Ui.gap(content, ctx, 8);
-        content.addView(Ui.text(ctx, "Model bazowy • prognozy zapisane przed meczem. Typy SPLOT i rekonstrukcje historyczne są poza tym zestawieniem.", 13, Ui.MUTED, false));
+        content.addView(Ui.text(ctx, "Prognozy bazowe sprzed meczu, bez SPLOT i korekt składu.", 13, Ui.MUTED, false));
         Ui.gap(content, ctx, 16);
         if (report == null) {
             content.addView(Ui.text(ctx, "Raport pojawi się po synchronizacji.", 15, Ui.MUTED, false));
@@ -70,17 +70,19 @@ final class PerformancePanel {
         String sample = completed + " zakończonych • " + selected.optInt("pending") + " oczekujących";
         if (withoutPick > 0) sample += " • " + withoutPick + " bez oceny typu";
         card.addView(Ui.text(ctx, sample, 13, Ui.MUTED, false));
+        content.addView(card);
         if (completed > 0) {
-            Ui.gap(card, ctx, 11);
+            LinearLayout extra=Ui.column(ctx);
+            Ui.gap(extra, ctx, 6);
             double mae = selected.optDouble("point_mae");
             double brier = selected.optDouble("brier");
-            if (Double.isFinite(mae)) card.addView(Ui.text(ctx,
+            if (Double.isFinite(mae)) extra.addView(Ui.text(ctx,
                     String.format(PL, "Średni błąd punktów: %.1f pkt na drużynę", mae), 14, Ui.WHITE, false));
-            if (Double.isFinite(brier)) card.addView(Ui.text(ctx,
+            if (Double.isFinite(brier)) extra.addView(Ui.text(ctx,
                     String.format(PL, "Brier: %.3f • niższy oznacza lepszą ocenę szans", brier), 13, Ui.MUTED, false));
+            addComponentSummary(ctx, extra, selected.optJSONObject("component_comparison"));
+            if(extra.getChildCount()>1) fold(ctx,content,"Błędy i porównanie modeli",extra);
         }
-        content.addView(card);
-        addComponentSummary(ctx, content, selected.optJSONObject("component_comparison"));
         Ui.gap(content, ctx, 18);
         String checked = report.optString("checked_utc", "");
         if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Rozliczenie z " + MainActivity.snapshotDate(checked),
@@ -117,7 +119,8 @@ final class PerformancePanel {
     private LinearLayout gameCard(Context ctx, JSONObject game) {
         LinearLayout card = card(ctx);
         LinearLayout heading = Ui.row(ctx);
-        String title = game.optString("away_team") + " @ " + game.optString("home_team");
+        boolean settled=game.has("home_score") && game.has("away_score");
+        String title = game.optString("away_team") + (settled ? "  "+game.optInt("away_score")+" – "+game.optInt("home_score")+"  " : " – ") + game.optString("home_team");
         heading.addView(Ui.text(ctx, title, 17, Ui.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
         String status = game.optString("status");
         String label;
@@ -142,15 +145,14 @@ final class PerformancePanel {
                     : String.format(PL, "Typ: %s • %.1f%%", side, 100 * Math.max(homeProb, 1 - homeProb));
             card.addView(Ui.text(ctx, tip, 14, Ui.WHITE, false));
         }
-        card.addView(Ui.text(ctx, String.format(PL, "Punkty prognozowane: %.1f – %.1f",
-                game.optDouble("away_points"), game.optDouble("home_points")), 13, Ui.MUTED, false));
-        if (game.has("home_score") && game.has("away_score")) {
-            card.addView(Ui.text(ctx, "Wynik: " + game.optInt("away_score") + " – " + game.optInt("home_score"),
-                    14, Ui.WHITE, true));
-            addComponentResults(ctx, card, game);
-        }
-        card.addView(Ui.text(ctx, "Tydzień " + game.optInt("week") + " • sezon " + game.optInt("season"),
-                12, Ui.MUTED, false));
+        LinearLayout extra=Ui.column(ctx);
+        double away=game.optDouble("away_points"), home=game.optDouble("home_points");
+        if(Double.isFinite(away) && Double.isFinite(home))
+            extra.addView(Ui.text(ctx,String.format(PL,"Prognoza punktów  %.1f – %.1f",away,home),14,Ui.WHITE,false));
+        if(settled)addComponentResults(ctx,extra,game);
+        String period=game.optInt("week")+". kolejka · "+game.optInt("season");
+        if(extra.getChildCount()>0)fold(ctx,card,period+" · Szczegóły",extra);
+        else card.addView(Ui.text(ctx,period,13,Ui.MUTED,false));
         return card;
     }
 
@@ -218,6 +220,20 @@ final class PerformancePanel {
         int inset = Ui.dp(ctx, 14);
         card.setPadding(inset, inset, inset, inset);
         return card;
+    }
+
+    private static void fold(Context ctx,LinearLayout parent,String label,LinearLayout extra){
+        TextView button=action(ctx,label+"  ▾");
+        button.setContentDescription(label+". Rozwiń");
+        extra.setVisibility(android.view.View.GONE);
+        button.setOnClickListener(v->{
+            boolean open=extra.getVisibility()!=android.view.View.VISIBLE;
+            extra.setVisibility(open?android.view.View.VISIBLE:android.view.View.GONE);
+            button.setText(label+(open?"  ▴":"  ▾"));
+            button.setContentDescription(label+(open?". Zwiń":". Rozwiń"));
+        });
+        parent.addView(button);
+        parent.addView(extra);
     }
 
     private static TextView action(Context ctx, String label) {

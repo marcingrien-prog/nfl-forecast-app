@@ -13,7 +13,7 @@ import java.util.List;
 final class MatchSchedule {
     private static final int AMBER = 0xFFFFD28B;
     private static final String[] FILTERS = {
-            "Wszystkie", "Wyróżnione", "Wyrównane", "Różne typy Elo i modelu sytuacyjnego", "Alerty składu"
+            "Wszystkie", "Wyróżnione", "Wyrównane", "Różne typy modeli", "Zmiany w składzie"
     };
     private boolean ranking;
     private int filter;
@@ -26,8 +26,8 @@ final class MatchSchedule {
                 OpenGame openGame, Runnable redraw) {
         String playoff = upcoming.isEmpty() ? "" : MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
         String title = playoff.isEmpty() ? forecast.optInt("week") + ". kolejka" : playoff;
-        content.addView(MatchDesign.heading(a, title + "  ·  " + forecast.optInt("season"), 28));
-        Ui.gap(content, a, 12);
+        content.addView(MatchDesign.heading(a, title + "  ·  " + forecast.optInt("season"), 23));
+        Ui.gap(content, a, 8);
         if (upcoming.isEmpty()) {
             content.addView(Ui.text(a, "Brak nadchodzących spotkań w tej prognozie.", 15, Ui.MUTED, false));
             return;
@@ -37,7 +37,7 @@ final class MatchSchedule {
         modes.setBackground(Ui.outline(Ui.BG, Ui.SURFACE_ALT, a));
         for (boolean value : new boolean[]{false, true}) {
             boolean active = ranking == value;
-            TextView control = Ui.text(a, value ? "Ranking szans" : "Terminarz", 15,
+            TextView control = Ui.text(a, value ? "Ranking" : "Terminarz", 15,
                     active ? Ui.BG : Ui.WHITE, active);
             control.setGravity(Gravity.CENTER);
             control.setMinHeight(Ui.dp(a, 48));
@@ -56,6 +56,7 @@ final class MatchSchedule {
         List<JSONObject> shown = new ArrayList<>();
         int total = 0;
         String warning = "";
+        boolean stale = false;
         for (JSONObject game : upcoming) {
             Reliability r = Reliability.of(game);
             if (r.available) total++;
@@ -64,8 +65,11 @@ final class MatchSchedule {
                     || (filter == 3 && disagree(game)) || (filter == 4 && RosterStatus.of(game).attention())) shown.add(game);
         }
         if (ranking) shown.sort(Reliability.RANKING);
+        for (JSONObject game : shown) {
+            if (RosterStatus.of(game).stale) { stale = true; break; }
+        }
         LinearLayout tools = Ui.row(a);
-        TextView choice = Ui.text(a, FILTERS[filter] + "  ▾", 15, Ui.CYAN, true);
+        TextView choice = Ui.text(a, "Filtr  ·  " + FILTERS[filter] + "  ▾", 15, Ui.CYAN, true);
         choice.setGravity(Gravity.CENTER_VERTICAL);
         choice.setMinHeight(Ui.dp(a, 48));
         choice.setFocusable(true);
@@ -80,8 +84,12 @@ final class MatchSchedule {
         tools.addView(Ui.text(a, shown.size() + " z " + upcoming.size(), 13, Ui.MUTED, false));
         content.addView(tools);
         if (ranking) {
-            content.addView(Ui.text(a, "Kolejność według szans faworyta po uwzględnieniu składu. Miejsca obejmują wszystkie nadchodzące mecze z prognozą.", 13, Ui.MUTED, false));
+            content.addView(Ui.text(a, "Według szans faworyta w całej kolejce.", 13, Ui.MUTED, false));
             Ui.gap(content, a, 10);
+        }
+        if (stale) {
+            content.addView(Ui.text(a, "Niektóre składy wymagają odświeżenia.", 13, Ui.MUTED, false));
+            Ui.gap(content, a, 8);
         }
         if (!warning.isEmpty()) {
             content.addView(Ui.text(a, warning, 14, AMBER, true));
@@ -96,7 +104,7 @@ final class MatchSchedule {
         for (JSONObject game : shown) {
             int rank = Reliability.rank(game, upcoming);
             content.addView(card(a, game, rank, total, openGame));
-            Ui.gap(content, a, 12);
+            Ui.gap(content, a, 8);
         }
     }
 
@@ -114,71 +122,92 @@ final class MatchSchedule {
         double p = RosterOdds.probability(game);
         LinearLayout box = Ui.column(a);
         int pad = Ui.dp(a, 14);
-        box.setPadding(pad, pad, pad, pad);
-        box.setBackground(Ui.outline(Ui.SURFACE, r.lastWeek ? AMBER : r.featured ? Ui.MINT : Ui.SURFACE_ALT, a));
+        box.setPadding(pad, Ui.dp(a, 9), pad, Ui.dp(a, 10));
+        box.setBackground(Ui.background(Ui.SURFACE, 16, a));
         LinearLayout top = Ui.row(a);
         if (ranking && rank > 0) {
-            TextView place = Ui.text(a, "#" + rank, 16, Ui.CYAN, true);
+            TextView place = Ui.text(a, "#" + rank, 14, Ui.CYAN, true);
             place.setPadding(0, 0, Ui.dp(a, 10), 0);
             top.addView(place);
         }
         top.addView(Ui.text(a, MatchDesign.dateLine(game), 13, Ui.MUTED, false),
                 new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(Ui.text(a, "›", 20, Ui.MUTED, false));
+        if (r.featured) {
+            TextView star = Ui.text(a, "★   ", 16, Ui.MINT, true);
+            star.setContentDescription("Wyróżniony mecz");
+            top.addView(star);
+        }
+        TextView arrow = Ui.text(a, "›", 21, Ui.MUTED, false);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        top.addView(arrow);
         box.addView(top);
-        int accent = r.lastWeek ? AMBER : r.featured ? Ui.MINT : Ui.WHITE;
-        box.addView(Ui.text(a, r.featured ? "★  Wyróżnienie  ·  " + r.label : r.label, 14, accent, true));
-        Ui.gap(box, a, 8);
-        RosterStatus status=RosterStatus.of(game);
-        if(status.attention() || status.stale){
-            TextView badge=Ui.text(a,status.attention()?new RosterOdds(game,java.time.Instant.now()).badge:"Odśwież dane o składzie",14,AMBER,true);
-            badge.setBackground(Ui.background(0xFF3B3025,10,a));
-            badge.setPadding(Ui.dp(a,10),Ui.dp(a,6),Ui.dp(a,10),Ui.dp(a,6));
-            box.addView(badge);
-            Ui.gap(box,a,6);
-        }
-        if (pick.voted) box.addView(Ui.text(a, "Szanse zwycięstwa", 13, Ui.MUTED, false));
-        team(a, box, away, r.available ? 1 - p : Double.NaN);
-        team(a, box, home, r.available ? p : Double.NaN);
-        if (r.available && r.chance > .5) {
-            String favorite = p > .5 ? home : away;
-            box.addView(Ui.text(a, String.format(MatchDesign.PL, "Ryzyko porażki %s  ·  %.1f%%",
-                    favorite, 100 * (1 - r.chance)), 14, Ui.MUTED, false));
-        }
-        if (!pick.label.isEmpty() || disagree(game) || pick.missing) {
-            Ui.gap(box, a, 9);
-            Ui.divider(box, a);
-            Ui.gap(box, a, 8);
-        }
-        if (!pick.label.isEmpty()) box.addView(Ui.text(a, pick.label, 16,
-                pick.changed ? AMBER : pick.voted ? Ui.CYAN : Ui.WHITE, true));
-        if (pick.missing) box.addView(Ui.text(a, "Brak kompletu siedmiu głosów SPLOT", 13, Ui.MUTED, false));
-        if (disagree(game)) {
+        // Keep the pick on the selected team's row, even when SPLOT prefers the underdog.
+        team(a, box, away, r.available ? 1 - p : Double.NaN, pick.winner);
+        team(a, box, home, r.available ? p : Double.NaN, pick.winner);
+
+        String note = "";
+        if (!r.available) note = "Brak prognozy";
+        else if (pick.winner.isEmpty()) note = "Brak faworyta";
+        else if (pick.changed) note = "SPLOT wybiera drużynę z niższą szansą";
+        else if (pick.missing) note = "Typ modelu bez głosowania SPLOT";
+        RosterStatus status = RosterStatus.of(game);
+        RosterOdds odds = new RosterOdds(game, java.time.Instant.now());
+        if (r.available && odds.home != odds.base) {
+            note = append(note, odds.badge);
+        } else if (filter == 4 && status.attention()) {
+            note = append(note, status.stale ? "Odśwież skład" : "Skład bez korekty szans");
+        } else if (filter == 3 && disagree(game)) {
             String elo = game.optDouble("prob_home_elo") > .5 ? home : away;
             String situation = game.optDouble("prob_home_situational") > .5 ? home : away;
-            box.addView(Ui.text(a, "Elo " + elo + "  ·  Model sytuacyjny " + situation, 13, AMBER, false));
+            note = append(note, "Elo " + elo + "  ·  Model sytuacyjny " + situation);
         }
-        SignalPanel.summary(a, box, game);
+        if (!note.isEmpty()) {
+            Ui.gap(box, a, 4);
+            box.addView(Ui.text(a, note, 13, Ui.MUTED, false));
+        }
         box.setFocusable(true);
         box.setOnClickListener(v -> openGame.open(game, rank, total));
         return box;
     }
 
-    private static void team(Activity a, LinearLayout box, String code, double probability) {
+    private static String append(String text, String note) {
+        return text.isEmpty() ? note : text + "\n" + note;
+    }
+
+    private static void team(Activity a, LinearLayout box, String code, double probability, String winner) {
         LinearLayout row = Ui.row(a);
         row.setMinimumHeight(Ui.dp(a, 39));
-        int size = Ui.dp(a, 32);
-        View logo = MatchDesign.logo(a, code, 32);
+        boolean picked = !winner.isEmpty() && winner.equals(code);
+        android.content.res.Configuration config = a.getResources().getConfiguration();
+        boolean compact = config.screenWidthDp / config.fontScale < 345;
+        boolean large = config.screenWidthDp / config.fontScale < 235;
+        int logoDp = compact ? 26 : 31;
+        View logo = MatchDesign.logo(a, code, logoDp);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        int size = Ui.dp(a, logoDp);
         row.addView(logo, new LinearLayout.LayoutParams(size, size));
-        boolean compact = a.getResources().getConfiguration().fontScale > 1.3f;
-        TextView name = MatchDesign.heading(a, compact ? code : MatchDesign.teamName(code), 18);
+        TextView name = Ui.text(a, compact ? code : MatchDesign.teamName(code), 16, Ui.WHITE, picked);
         if (compact) name.setContentDescription(MatchDesign.teamName(code));
-        name.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 4), 0);
+        name.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 3), 0);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (picked) {
+            TextView tag = Ui.text(a, "TYP", 11, Ui.BG, true);
+            tag.setContentDescription("Typ aplikacji");
+            tag.setBackground(Ui.background(Ui.MINT, 6, a));
+            tag.setPadding(Ui.dp(a, 6), Ui.dp(a, 2), Ui.dp(a, 6), Ui.dp(a, 2));
+            row.addView(tag);
+        }
         String chance = Double.isFinite(probability)
                 ? String.format(MatchDesign.PL, "%.1f%%", probability * 100) : "—";
-        row.addView(Ui.text(a, chance, 18, probability >= .5 ? Ui.WHITE : Ui.MUTED, true));
-        box.addView(row);
+        TextView value = Ui.text(a, chance, 18, Ui.WHITE, true);
+        value.setGravity(Gravity.END);
+        value.setMinWidth((int) Math.ceil(value.getPaint().measureText("100,0%")) + Ui.dp(a, 6));
+        if (large) {
+            box.addView(row);
+            box.addView(value, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            row.addView(value);
+            box.addView(row);
+        }
     }
 }

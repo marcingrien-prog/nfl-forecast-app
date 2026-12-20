@@ -36,7 +36,7 @@ public class GameDetailActivity extends Activity {
         back.setContentDescription("Wróć do meczów");
         back.setOnClickListener(v -> finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-        TextView title = MatchDesign.heading(this, "NFL Prognozy", 22);
+        TextView title = MatchDesign.heading(this, "Szczegóły meczu", 21);
         toolbar.addView(title);
         root.addView(toolbar);
         ScrollView scroll = new ScrollView(this);
@@ -60,62 +60,84 @@ public class GameDetailActivity extends Activity {
         String away = game.optString("away_team");
         String home = game.optString("home_team");
         double pHome = RosterOdds.probability(game);
-        double pAway = 1 - pHome;
         double awayPoints = game.optDouble("away_points");
         double homePoints = game.optDouble("home_points");
         String playoffRound = MainActivity.playoffLabel(game.optString("game_type"));
 
         content.addView(MatchDesign.heading(this,
-                MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home), 28));
+                MatchDesign.teamName(away) + " – " + MatchDesign.teamName(home), 22));
         Ui.gap(content, this, 5);
         content.addView(Ui.text(this, MatchDesign.dateLine(game), 13, Ui.MUTED, true));
         Ui.gap(content, this, 10);
-        LinearLayout banner = MatchDesign.teamBanner(this, away, home, 92, 63);
+        LinearLayout banner = MatchDesign.teamBanner(this, away, home, 68, 49);
         banner.setContentDescription("Logotypy drużyn " + MatchDesign.teamName(away) + " i " + MatchDesign.teamName(home));
         content.addView(banner);
 
-        renderConclusion(pHome, away, home, game.optJSONObject("analysis"));
-        SignalPanel.details(this, content, game);
-        renderUpdates(away, home);
-        renderPregameAnalysis(game.optJSONObject("analysis"));
-
-        if (!Double.isFinite(pHome) || pHome < 0 || pHome > 1) return;
-        Ui.gap(content, this, 16);
-        LinearLayout disclosure = Ui.column(this);
-        disclosure.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, this));
-        disclosure.setMinimumHeight(Ui.dp(this, 64));
-        disclosure.setGravity(Gravity.CENTER_VERTICAL);
-        disclosure.setPadding(Ui.dp(this, 13), Ui.dp(this, 7), Ui.dp(this, 13), Ui.dp(this, 7));
-        TextView title = MatchDesign.heading(this, "Liczby i modele  ▾", 19);
-        disclosure.addView(title);
-        disclosure.addView(Ui.text(this, String.format(MatchDesign.PL, "%s %.1f%%  •  %s %.1f%%",
-                away, 100 * pAway, home, 100 * pHome), 14, Ui.MUTED, false));
-        disclosure.setFocusable(true);
-        disclosure.setContentDescription("Rozwiń liczby i modele");
-        content.addView(disclosure);
-
-        statistics = Ui.column(this);
-        statistics.setVisibility(View.GONE);
-        content.addView(statistics);
-        disclosure.setOnClickListener(v -> {
-            boolean open = statistics.getVisibility() != View.VISIBLE;
-            if (open && statistics.getChildCount() == 0) renderStatistics(away, home, awayPoints, homePoints, playoffRound);
-            statistics.setVisibility(open ? View.VISIBLE : View.GONE);
-            title.setText(open ? "Liczby i modele  ▴" : "Liczby i modele  ▾");
-            disclosure.setContentDescription(open ? "Zwiń liczby i modele" : "Rozwiń liczby i modele");
-        });
-        Ui.gap(content, this, 14);
-    }
-
-    private void renderConclusion(double pHome, String away, String home, JSONObject analysis) {
         Reliability rating = Reliability.of(game);
         SevenPick pick = SevenPick.of(game);
-        Ui.gap(content, this, 12);
-        if (!rating.available) {
+        if (rating.available) {
+            renderConclusion(pHome, away, home, rating, pick);
+        } else {
             content.addView(MatchDesign.heading(this, "Brak prognozy", 22));
-            return;
         }
 
+        LinearLayout roster = Ui.column(this);
+        RosterStatus status = RosterStatus.of(game);
+        RosterOdds odds = new RosterOdds(game, java.time.Instant.now());
+        rosterPanel(roster, status);
+        renderUpdates(roster, away, home);
+        String rosterSummary = status.attention() && rating.available ? odds.badge : "Składy i zmiany";
+        if (status.stale) rosterSummary += " · odśwież dane";
+        if (roster.getChildCount() > 0) disclosure(rosterSummary, roster, null,
+                status.stale ? 0xFFFFD28B : pHome != odds.base && rating.available ? Ui.MINT : Ui.WHITE);
+
+        LinearLayout reasons = Ui.column(this);
+        if (rating.available) renderReasons(reasons, pHome, away, home, rating, pick, game.optJSONObject("analysis"));
+        renderPregameAnalysis(reasons, game.optJSONObject("analysis"));
+        if (reasons.getChildCount() > 0) disclosure("Uzasadnienie i ryzyko", reasons, null, Ui.WHITE);
+
+        if (rating.available) {
+            statistics = Ui.column(this);
+            disclosure("Punkty i modele", statistics,
+                    () -> renderStatistics(away, home, awayPoints, homePoints, playoffRound), Ui.WHITE);
+        }
+        LinearLayout signals = Ui.column(this);
+        SignalPanel.details(this, signals, game);
+        if (signals.getChildCount() > 0) disclosure("Dodatkowe sygnały SPLOT", signals, null, Ui.WHITE);
+        if (snapshot != null && !snapshot.isEmpty()) {
+            Ui.gap(content, this, 16);
+            content.addView(Ui.text(this, "Dane z " + MainActivity.snapshotDate(snapshot)
+                    + "  ·  czas polski", 13, Ui.MUTED, false));
+        }
+    }
+
+    private void disclosure(String label, LinearLayout body, Runnable populate, int color) {
+        Ui.gap(content, this, 9);
+        LinearLayout header = Ui.row(this);
+        header.setBackground(Ui.background(Ui.SURFACE, 12, this));
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(Ui.dp(this, 52));
+        int pad = Ui.dp(this, 14);
+        header.setPadding(pad, pad / 2, pad, pad / 2);
+        header.addView(Ui.text(this, label, 16, color, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView arrow = Ui.text(this, "+", 20, Ui.MINT, false);
+        header.addView(arrow);
+        header.setFocusable(true);
+        header.setContentDescription("Rozwiń " + label);
+        body.setVisibility(View.GONE);
+        header.setOnClickListener(v -> {
+            boolean open = body.getVisibility() != View.VISIBLE;
+            if (open && populate != null && body.getChildCount() == 0) populate.run();
+            body.setVisibility(open ? View.VISIBLE : View.GONE);
+            arrow.setText(open ? "−" : "+");
+            header.setContentDescription((open ? "Zwiń " : "Rozwiń ") + label);
+        });
+        content.addView(header);
+        content.addView(body);
+    }
+
+    private void renderConclusion(double pHome, String away, String home, Reliability rating, SevenPick pick) {
+        Ui.gap(content, this, 12);
         TextView caption = Ui.text(this, pHome!=game.optDouble("prob_home")?"SZANSE PO KOREKCIE SKŁADU":"SZANSE WEDŁUG MODELU", 13, Ui.MUTED, true);
         caption.setGravity(Gravity.CENTER);
         content.addView(caption);
@@ -148,16 +170,27 @@ public class GameDetailActivity extends Activity {
             box.addView(Ui.text(this, "★  WYRÓŻNIENIE", 13, Ui.MINT, true));
             Ui.gap(box, this, 4);
         }
-        TextView selection = MatchDesign.heading(this, pick.label, 25);
+        TextView selection = MatchDesign.heading(this, pick.label, 22);
         if (pick.voted) selection.setTextColor(Ui.CYAN);
         box.addView(selection);
-        rosterPanel(box,RosterStatus.of(game));
+        Ui.gap(box, this, 4);
+        String favorite = pHome > .5 ? home : away;
+        String note = rating.label;
+        if (pick.changed) note = "Procenty wskazują " + favorite + ". Typ wynika z głosowania.";
+        else if (pick.missing) note = "Brak pełnego głosowania SPLOT.";
+        box.addView(Ui.text(this, note, 14, pick.changed || pick.missing || rating.lastWeek ? amber : Ui.MUTED, false));
+    }
+
+    private void renderReasons(LinearLayout box, double pHome, String away, String home,
+                               Reliability rating, SevenPick pick, JSONObject analysis) {
+        int amber = 0xFFFFD28B;
+        Ui.gap(box, this, 10);
+        if (pick.changed || pick.missing) box.addView(Ui.text(this, rating.label, 15, Ui.WHITE, true));
+        if (!rating.warning.isEmpty()) box.addView(Ui.text(this, rating.warning, 14, amber, false));
         if (!pick.explanation.isEmpty()) {
             Ui.gap(box, this, 5);
             box.addView(Ui.text(this, pick.explanation, 14, pick.missing || pick.changed ? amber : Ui.WHITE, false));
         }
-        Ui.gap(box, this, 12);
-        Ui.divider(box, this);
         Ui.gap(box, this, 12);
 
         String favorite = pHome > .5 ? home : away;
@@ -166,13 +199,6 @@ public class GameDetailActivity extends Activity {
         int total = getIntent().getIntExtra("rankTotal", 0);
         if (rank > 0 && rank <= total) subject += "   /   RANKING  " + rank + " z " + total;
         box.addView(Ui.text(this, subject, 13, Ui.MUTED, true));
-        Ui.gap(box, this, 4);
-        box.addView(Ui.text(this, rating.label, 18, rating.lastWeek ? amber :
-                rating.featured ? Ui.MINT : Ui.WHITE, true));
-        if (!rating.warning.isEmpty()) {
-            Ui.gap(box, this, 6);
-            box.addView(Ui.text(this, rating.warning, 14, amber, false));
-        }
         if (pHome != .5) {
             Ui.gap(box, this, 6);
             box.addView(Ui.text(this, String.format(MatchDesign.PL,
@@ -187,15 +213,10 @@ public class GameDetailActivity extends Activity {
         }
         String reason = analysis == null ? "" : optionalText(analysis, "model_reason");
         if (!reason.isEmpty()) {
-            Ui.gap(content, this, 14);
+            Ui.gap(box, this, 14);
             TextView reasonView = Ui.text(this, (pHome!=game.optDouble("prob_home")?"Przed korektą składu • ":"")+reason, 15, Ui.WHITE, false);
             reasonView.setLineSpacing(Ui.dp(this, 2), 1f);
-            content.addView(reasonView);
-        }
-        if (snapshot != null && !snapshot.isEmpty()) {
-            Ui.gap(content, this, 8);
-            content.addView(Ui.text(this, "Dane z " + MainActivity.snapshotDate(snapshot)
-                    + "  ·  czas polski", 13, Ui.MUTED, false));
+            box.addView(reasonView);
         }
     }
 
@@ -281,10 +302,10 @@ public class GameDetailActivity extends Activity {
         LinearLayout panel = Ui.column(this);
         int pad=Ui.dp(this,12);
         panel.setPadding(pad,pad,pad,pad);
-        panel.setBackground(Ui.background(status.attention()?0xFF3B3025:Ui.BG,12,this));
+        panel.setBackground(Ui.background(Ui.SURFACE,12,this));
         RosterOdds odds=new RosterOdds(game,java.time.Instant.now());
-        panel.addView(Ui.text(this,status.attention()?odds.badge:status.label,16,status.attention()?amber:Ui.CYAN,true));
-        if(status.attention())panel.addView(Ui.text(this,odds.details,15,Ui.WHITE,true));
+        panel.addView(Ui.text(this,status.label,16,status.attention()?amber:Ui.CYAN,true));
+        if(status.attention() && Double.isFinite(odds.home))panel.addView(Ui.text(this,odds.details,15,Ui.WHITE,true));
         for(String reason:status.warnings){
             Ui.gap(panel,this,5);
             panel.addView(Ui.text(this,reason,15,Ui.WHITE,false));
@@ -297,7 +318,7 @@ public class GameDetailActivity extends Activity {
             Uri uri=httpsSource(url);
             if(uri==null)continue;
             TextView link=Ui.text(this,"Komunikat klubu  ↗  "+uri.getHost(),13,Ui.MINT,true);
-            link.setMinHeight(Ui.dp(this,44));
+            link.setMinHeight(Ui.dp(this,48));
             link.setGravity(Gravity.CENTER_VERTICAL);
             link.setOnClickListener(v -> openSource(uri));
             panel.addView(link);
@@ -317,14 +338,14 @@ public class GameDetailActivity extends Activity {
         parent.addView(panel);
     }
 
-    private void renderUpdates(String away, String home) {
+    private void renderUpdates(LinearLayout content, String away, String home) {
         JSONArray updates = game.optJSONArray("intel_history");
         if (updates == null || updates.length() == 0) return;
         LinearLayout box = Ui.column(this);
         int pad = Ui.dp(this, 15);
         box.setPadding(pad, pad, pad, pad);
         box.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, this));
-        box.addView(MatchDesign.heading(this, "Przed meczem", 20));
+        box.addView(MatchDesign.heading(this, "Historia prognozy bazowej", 18));
         int shown = 0;
         for (int i = updates.length() - 1; i >= 0 && shown < 3; i--) {
             JSONObject r = updates.optJSONObject(i);
@@ -392,7 +413,7 @@ public class GameDetailActivity extends Activity {
         content.addView(box);
     }
 
-    private void renderPregameAnalysis(JSONObject analysis) {
+    private void renderPregameAnalysis(LinearLayout content, JSONObject analysis) {
         if (analysis == null) return;
         JSONArray sources = analysis.optJSONArray("context");
         boolean hasContext = false;

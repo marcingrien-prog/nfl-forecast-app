@@ -89,6 +89,8 @@ public class MainActivity extends Activity {
     private boolean loadingPerformance;
     private JSONArray recentGames = new JSONArray();
     private int selectedTab = 0;
+    private final java.util.Set<String> expandedTopics = new java.util.HashSet<>();
+    private String syncNote = "";
     private boolean loading = false;
 
     @Override public void onCreate(Bundle state) {
@@ -115,9 +117,20 @@ public class MainActivity extends Activity {
         try {
             performance = parsePerformance(getPreferences(MODE_PRIVATE).getString("performance_json", "{}"));
         } catch (Exception ignored) { performance = null; }
+        if (state != null) {
+            selectedTab = state.getInt(SELECT_TAB, 0);
+            ArrayList<String> topics = state.getStringArrayList("topics");
+            if (topics != null) expandedTopics.addAll(topics);
+        }
         buildShell();
         render();
         refreshOnline();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putInt(SELECT_TAB, selectedTab);
+        out.putStringArrayList("topics", new ArrayList<>(expandedTopics));
+        super.onSaveInstanceState(out);
     }
 
     private void buildShell() {
@@ -130,18 +143,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams markSize = new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32));
         markSize.rightMargin = Ui.dp(this, 8);
         header.addView(mark, markSize);
-        TextView brand = MatchDesign.heading(this, "NFL Prognozy", 22);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout identity = Ui.column(this);
+        identity.addView(MatchDesign.heading(this, "NFL Prognozy", 19));
+        status = Ui.text(this, "", 12, Ui.MUTED, false);
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        identity.addView(status);
+        header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         TextView refresh = Ui.text(this, "↻", 30, Ui.MINT, false);
         refresh.setGravity(Gravity.CENTER);
         refresh.setContentDescription("Odśwież prognozy i wyniki");
+        refresh.setFocusable(true);
         refresh.setOnClickListener(v -> refreshOnline());
         header.addView(refresh, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
         root.addView(header);
 
-        status = Ui.text(this, "", 12, Ui.MUTED, false);
-        status.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
-        root.addView(status);
+        Ui.gap(root, this, 8);
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -165,12 +181,17 @@ public class MainActivity extends Activity {
         else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, performance, this::render);
         else renderInformation();
         if (!loading) {
-            status.setText(forecast == null ? "Brak prognoz • połącz z internetem lub wczytaj plik" : "Prognozy z " + snapshotDate(forecast.optString("source_retrieved_utc")) + "  •  dostępne offline");
+            String stamp = forecast == null ? "Brak prognoz" :
+                    "Prognozy z " + snapshotDate(forecast.optString("source_retrieved_utc"));
+            status.setText(syncNote + stamp);
         }
     }
 
     private void renderNavigation() {
-        MatchDesign.fillTabs(this, navigation, selectedTab, this::selectTab);
+        MatchDesign.fillTabs(this, navigation, selectedTab, tab -> {
+            if (tab == selectedTab) scroll.smoothScrollTo(0, 0);
+            else selectTab(tab);
+        });
     }
 
     private void selectTab(int tab) {
@@ -182,7 +203,7 @@ public class MainActivity extends Activity {
 
     private void renderForecasts() {
         if (forecast == null) {
-            content.addView(Ui.text(this, "Nie ma jeszcze prognoz do wyświetlenia.", 17, Ui.WHITE, true));
+            content.addView(Ui.text(this, "Odśwież prognozy lub wczytaj plik w zakładce Info.", 17, Ui.WHITE, true));
             return;
         }
         JSONArray games = forecast.optJSONArray("games");
@@ -245,40 +266,58 @@ public class MainActivity extends Activity {
             content.addView(Ui.text(this, "Wyniki pojawią się po synchronizacji.", 15, Ui.MUTED, false));
             return;
         }
+        String previousDay = null;
+        LinearLayout item = null;
         for (int i = 0; i < recentGames.length(); i++) {
             JSONObject row = recentGames.optJSONObject(i);
             if (row == null) continue;
-            LinearLayout item = Ui.column(this);
-            item.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14));
-            item.setBackground(Ui.background(Ui.SURFACE, 16, this));
-            item.addView(Ui.text(this, gameDate(row.optString("gameday")), 12, Ui.MUTED, false));
-            Ui.gap(item, this, 7);
-            String line = row.optString("away_team") + " " + row.optString("away_score") + "  –  " + row.optString("home_score") + " " + row.optString("home_team");
-            item.addView(Ui.text(this, line, 20, Ui.WHITE, true));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.setMargins(0, 0, 0, Ui.dp(this, 10));
-            content.addView(item, params);
+            String day = row.optString("gameday");
+            if (!day.equals(previousDay)) {
+                previousDay = day;
+                content.addView(Ui.text(this, gameDate(day), 14, Ui.MUTED, true));
+                Ui.gap(content, this, 7);
+                item = Ui.column(this);
+                item.setBackground(Ui.background(Ui.SURFACE, 16, this));
+                int inset = Ui.dp(this, 14);
+                item.setPadding(inset, 0, inset, 0);
+                content.addView(item);
+                Ui.gap(content, this, 16);
+            } else Ui.divider(item, this);
+            LinearLayout line = Ui.row(this);
+            line.setMinimumHeight(Ui.dp(this, 52));
+            TextView away = Ui.text(this, row.optString("away_team"), 16, Ui.WHITE, true);
+            TextView home = Ui.text(this, row.optString("home_team"), 16, Ui.WHITE, true);
+            home.setGravity(Gravity.END);
+            line.addView(away, new LinearLayout.LayoutParams(0, -2, 1));
+            String score = row.optString("away_score") + " – " + row.optString("home_score");
+            line.addView(Ui.text(this, score, 18, Ui.MINT, true));
+            line.addView(home, new LinearLayout.LayoutParams(0, -2, 1));
+            item.addView(line);
         }
     }
 
     private void renderInformation() {
-        content.addView(Ui.text(this, "O aplikacji", 28, Ui.WHITE, true));
-        Ui.gap(content, this, 15);
-        content.addView(Ui.text(this, "Statystyczne prognozy spotkań NFL. Bez kursów, zakładów i kont użytkowników.", 16, Ui.WHITE, false));
-        Ui.gap(content, this, 20);
-        infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
-        infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
-        infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
-        infoLine("NFL Prognozy", "Prywatna aplikacja przygotowana z pomocą ChatGPT.");
-        infoLine("Wpływ składu", "Od 5. kolejki REG aktualny raport obu stron może przesunąć szanse do 5 pkt proc. Liczy się brak rozgrywającego z największą liczbą akcji w poprzednim meczu, dwóch regularnych graczy linii ofensywnej lub dwóch obrońców. Po każdej stronie uwzględniamy największy wpływ. Sama zmiana na liście QB nie wystarcza. Raport wygasa po 24 godzinach.");
-        infoLine("Szanse i typy", "Procenty uwzględniają Elo, model sytuacyjny i dostępną korektę składu. Poniżej 65% o typie w sezonie zasadniczym decyduje większość z siedmiu głosów SPLOT, jeśli dostępny jest pełny zestaw. Głosowanie nie zmienia procentów. Punkty prognozuje model Ridge.");
-        infoLine("Skuteczność", "Zakładka Skuteczność rozlicza prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z symulacji i są liczone osobno.");
-        infoLine("Alerty składu", "Sprawdzamy zmianę QB, zapowiedzi klubów oraz brak co najmniej dwóch regularnych zawodników obrony lub linii ofensywnej. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach. Źródła to nflverse, NFL i wybrane komunikaty klubów. Brak alertu nie potwierdza pełnego składu.");
-        infoLine("Historia prywatna", "Pierwszą prognozę pobraną z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 równolegle sprawdzamy korektę ryzyka bez zmiany widocznych szans.");
-        infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
-        Ui.gap(content, this, 16);
-        TextView importButton = Ui.text(this, "Wczytaj plik prognoz JSON", 15, Ui.MINT, true);
-        importButton.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        content.addView(MatchDesign.heading(this, "Informacje", 26));
+        Ui.gap(content, this, 8);
+        content.addView(Ui.text(this, "Prywatna aplikacja przygotowana z pomocą ChatGPT. Bez kont, kursów i zakładów.", 14, Ui.MUTED, false));
+        Ui.gap(content, this, 18);
+        infoLine("Jak czytać typ i procenty?",
+                "Typ wskazuje drużynę wybraną przez aplikację. Procenty pokazują szanse według Elo i modelu sytuacyjnego po ewentualnej korekcie składu.\n\n"
+                + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.");
+        infoLine("Kiedy skład zmienia szanse?",
+                "Od 5. kolejki sezonu zasadniczego raporty obu stron mogą przesunąć szanse do 5 pkt proc. Raport wygasa po 24 godzinach.\n\n"
+                + "Liczy się potwierdzony brak rozgrywającego z największą liczbą akcji w poprzednim meczu, co najmniej dwóch regularnych graczy linii ofensywnej lub dwóch regularnych obrońców. Po każdej stronie uwzględniamy największy wpływ. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach.\n\n"
+                + "Sama zmiana na liście rozgrywających (QB) nie wystarcza do korekty. Brak alertu nie potwierdza pełnego składu.");
+        infoLine("Jak liczymy skuteczność?",
+                "Zakładka Trafność rozlicza bazowe prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z osobnej symulacji.");
+        infoLine("Skąd pochodzą dane?",
+                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Logotypy drużyn pobieramy z ESPN CDN.");
+        infoLine("Co zostaje na telefonie?",
+                "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą prognozę z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
+        Ui.gap(content, this, 14);
+        content.addView(MatchDesign.heading(this, "Źródło prognoz", 19));
+        Ui.gap(content, this, 6);
+        TextView importButton = dataAction("Wczytaj plik JSON");
         importButton.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -286,19 +325,52 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, PICK_FILE);
         });
         content.addView(importButton);
-        TextView endpointButton = Ui.text(this, "Zmień adres feedu", 15, Ui.MUTED, false);
-        endpointButton.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        Ui.divider(content, this);
+        TextView endpointButton = dataAction("Zmień adres źródła");
         endpointButton.setOnClickListener(v -> editEndpoint());
         content.addView(endpointButton);
     }
 
+    private TextView dataAction(String text) {
+        TextView button = Ui.text(this, text, 15, Ui.MINT, true);
+        button.setMinHeight(Ui.dp(this, 48));
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setFocusable(true);
+        return button;
+    }
+
     private void infoLine(String title, String value) {
-        content.addView(Ui.text(this, title.toUpperCase(Locale.ROOT), 11, Ui.MINT, true));
-        Ui.gap(content, this, 4);
-        content.addView(Ui.text(this, value, 15, Ui.WHITE, false));
-        Ui.gap(content, this, 16);
-        Ui.divider(content, this);
-        Ui.gap(content, this, 16);
+        LinearLayout card = Ui.column(this);
+        card.setBackground(Ui.background(Ui.SURFACE, 14, this));
+        int pad = Ui.dp(this, 14);
+        card.setPadding(pad, 0, pad, 0);
+        LinearLayout row = Ui.row(this);
+        row.setMinimumHeight(Ui.dp(this, 54));
+        row.setFocusable(true);
+        TextView label = Ui.text(this, title, 16, Ui.WHITE, true);
+        label.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView indicator = Ui.text(this, "", 22, Ui.MINT, false);
+        indicator.setGravity(Gravity.END);
+        row.addView(indicator, new LinearLayout.LayoutParams(Ui.dp(this, 32), -2));
+        card.addView(row);
+        TextView answer = Ui.text(this, value, 15, Ui.WHITE, false);
+        answer.setLineSpacing(0, 1.12f);
+        answer.setPadding(0, 0, 0, pad);
+        card.addView(answer);
+        Runnable update = () -> {
+            boolean open = expandedTopics.contains(title);
+            indicator.setText(open ? "−" : "+");
+            answer.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
+            row.setContentDescription(title + (open ? " Zwiń" : " Rozwiń"));
+        };
+        row.setOnClickListener(v -> {
+            if (!expandedTopics.add(title)) expandedTopics.remove(title);
+            update.run();
+        });
+        update.run();
+        content.addView(card);
+        Ui.gap(content, this, 8);
     }
 
     private void editEndpoint() {
@@ -319,7 +391,7 @@ public class MainActivity extends Activity {
         refreshPerformance();
         if (loading) return;
         loading = true;
-        status.setText("Synchronizacja prognoz i wyników…");
+        status.setText("Odświeżanie…");
         final String endpoint = getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED);
         new Thread(() -> {
             boolean forecastOk = false;
@@ -361,8 +433,8 @@ public class MainActivity extends Activity {
             final boolean anyOk = forecastOk || resultsOk;
             runOnUiThread(() -> {
                 loading = false;
+                syncNote = allOk ? "" : anyOk ? "Część danych z pamięci · " : "Offline · ";
                 render();
-                if (!allOk) status.setText(anyOk ? "Część danych zaktualizowana • pozostałe z pamięci" : "Offline • wyświetlam ostatnie zapisane dane");
             });
         }).start();
     }
@@ -481,7 +553,9 @@ public class MainActivity extends Activity {
             prepareRound();
             getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).apply();
             selectedTab = 0;
+            syncNote = "Z pliku · ";
             render();
+            scroll.scrollTo(0, 0);
         } catch (Exception e) { status.setText("Błąd importu: " + e.getMessage()); }
     }
 

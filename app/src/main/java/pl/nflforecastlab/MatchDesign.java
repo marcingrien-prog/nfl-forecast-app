@@ -174,12 +174,13 @@ final class MatchDesign {
             int icon = Ui.dp(activity, 23);
             tab.addView(new NavigationIcon(activity, i, color), new LinearLayout.LayoutParams(icon, icon));
             Ui.gap(tab, activity, 4);
-            TextView label = Ui.text(activity, TABS[i], 14, color, active);
+            String[] shortLabels={"Mecze","Wyniki","Trafność","Info"};
+            TextView label = Ui.text(activity, shortLabels[i], 14, color, active);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             label.setSingleLine(true);
             label.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
             label.setGravity(Gravity.CENTER);
-            tab.addView(label, new LinearLayout.LayoutParams(-1, Ui.dp(activity, 22)));
+            tab.addView(label, new LinearLayout.LayoutParams(-1, Ui.dp(activity, 24)));
             tab.setOnClickListener(v -> onSelect.accept(index));
             bar.addView(tab, new LinearLayout.LayoutParams(0, Ui.dp(activity, 64), 1));
         }
@@ -236,4 +237,3 @@ final class MatchDesign {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 }
-
