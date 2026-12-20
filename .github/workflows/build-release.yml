@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/version-0.8.0']
+    paths: ['.github/version-0.9.0']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         env:
           NFL_SIGNING_PASSWORD: ${{ secrets.NFL_SIGNING_PASSWORD }}
           NFL_VERSION_CODE: ${{ github.run_number }}
-          NFL_VERSION_NAME: 0.8.0
+          NFL_VERSION_NAME: 0.9.0
         run: gradle --no-daemon assembleRelease
       - name: Verify release signature
         run: |
@@ -60,6 +60,12 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/apk.index"
           git update-index --add --cacheinfo 100644,$(git hash-object -w "$apk"),nfl-prognozy.apk
           git update-index --add --cacheinfo 100644,$(git hash-object -w SHA256.txt),SHA256.txt
+          split -b 390000 -d "$apk" part-
+          for file in part-*; do
+            git update-index --add --cacheinfo 100644,$(git hash-object -w "$file"),"$file"
+          done
+          ls part-* > parts.txt
+          git update-index --add --cacheinfo 100644,$(git hash-object -w parts.txt),parts.txt
           rev=$(git commit-tree "$(git write-tree)" -m "Private verified APK for $GITHUB_SHA")
           git push origin "$rev:refs/heads/private-builds/$GITHUB_RUN_NUMBER"
 

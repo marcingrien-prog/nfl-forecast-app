@@ -161,17 +161,17 @@ final class MatchDesign {
         bar.removeAllViews();
         int padding = Ui.dp(activity, 4);
         bar.setPadding(padding, padding, padding, padding);
-        bar.setBackground(Ui.background(Ui.SURFACE, 20, activity));
+        bar.setBackgroundColor(Ui.BG);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
             boolean active = i == selected;
-            int color = active ? Ui.BG : Ui.MUTED;
+            int color = active ? Blitz.GOLD : Ui.WHITE;
             LinearLayout tab = Ui.column(activity);
             tab.setGravity(Gravity.CENTER);
             tab.setSelected(active);
             tab.setFocusable(true);
             tab.setContentDescription(TABS[i]);
-            if (active) tab.setBackground(Ui.background(Ui.MINT, 15, activity));
+            if (active) tab.setBackground(Arena.underline(activity));
             int icon = Ui.dp(activity, 23);
             tab.addView(new NavigationIcon(activity, i, color), new LinearLayout.LayoutParams(icon, icon));
             Ui.gap(tab, activity, 4);

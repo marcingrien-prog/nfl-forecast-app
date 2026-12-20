@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private static final int PERFORMANCE_TAB = 2;
     private LinearLayout content;
     private TextView status;
+    private LinearLayout header;
     private LinearLayout navigation;
     private ScrollView scroll;
     private final MatchSchedule matchSchedule = new MatchSchedule();
@@ -136,28 +137,19 @@ public class MainActivity extends Activity {
     private void buildShell() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        MatchDesign.screenPadding(this, root, 14, 10, 8);
-        LinearLayout header = Ui.row(this);
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.nfl_gpt_header);
-        LinearLayout.LayoutParams markSize = new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32));
-        markSize.rightMargin = Ui.dp(this, 8);
-        header.addView(mark, markSize);
-        LinearLayout identity = Ui.column(this);
-        identity.addView(MatchDesign.heading(this, "NFL Prognozy", 19));
+        MatchDesign.screenPadding(this, root, 7, 0, 3);
+        header=Ui.row(this);
         status = Ui.text(this, "", 12, Ui.MUTED, false);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        identity.addView(status);
-        header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+        status.setPadding(Ui.dp(this,6),0,0,0);
+        header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         TextView refresh = Ui.text(this, "↻", 30, Ui.MINT, false);
         refresh.setGravity(Gravity.CENTER);
         refresh.setContentDescription("Odśwież prognozy i wyniki");
         refresh.setFocusable(true);
         refresh.setOnClickListener(v -> refreshOnline());
         header.addView(refresh, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-        root.addView(header);
 
-        Ui.gap(root, this, 8);
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -176,6 +168,8 @@ public class MainActivity extends Activity {
     private void render() {
         content.removeAllViews();
         renderNavigation();
+        if(selectedTab==0)Arena.banner(this,content);
+        else content.addView(header);
         if (selectedTab == 0) renderForecasts();
         else if (selectedTab == 1) renderResults();
         else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, performance, this::render);
@@ -203,6 +197,7 @@ public class MainActivity extends Activity {
 
     private void renderForecasts() {
         if (forecast == null) {
+            content.addView(header);
             content.addView(Ui.text(this, "Odśwież prognozy lub wczytaj plik w zakładce Info.", 17, Ui.WHITE, true));
             return;
         }
@@ -218,7 +213,7 @@ public class MainActivity extends Activity {
         upcoming.sort(Comparator.comparing((JSONObject game) -> MatchDesign.day(game),
                 Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(
                         game -> MatchDesign.kickoff(game) == null ? "99:99" : MatchDesign.time(game)));
-        matchSchedule.render(this, content, forecast, upcoming, this::openGame, this::render);
+        matchSchedule.render(this, content, forecast, upcoming, this::openGame, this::render,header);
     }
 
     private boolean isStillUpcoming(JSONObject game) {
@@ -311,7 +306,7 @@ public class MainActivity extends Activity {
         infoLine("Jak liczymy skuteczność?",
                 "Zakładka Trafność rozlicza bazowe prognozy zapisane przez oficjalne źródło przed meczem. Głosowanie SPLOT i korekty składu są liczone osobno.");
         infoLine("Skąd pochodzą dane?",
-                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Logotypy drużyn pobieramy z ESPN CDN. Kaski to ilustracje w barwach klubów.");
+                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Kaski to ilustracje w barwach klubów dostępne offline.");
         infoLine("Co zostaje na telefonie?",
                 "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą prognozę z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
         Ui.gap(content, this, 14);

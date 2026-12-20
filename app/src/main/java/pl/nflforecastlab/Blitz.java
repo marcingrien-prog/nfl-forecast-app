@@ -37,15 +37,10 @@ final class Blitz {
         return t;
     }
     private static LinearLayout.LayoutParams weight(int height){return new LinearLayout.LayoutParams(0,height,1);}
-    private static Bitmap shell,stadium;
     static Bitmap bitmap(Context c,String file){
         try(java.io.InputStream in=c.getAssets().open("blitz/"+file)){
             return BitmapFactory.decodeStream(in);
         }catch(Exception e){return null;}
-    }
-    static void field(View v){
-        if(stadium==null)stadium=bitmap(v.getContext(),"stadium.jpg");
-        if(stadium!=null)v.setBackground(new BitmapDrawable(v.getResources(),stadium));
     }
     static String city(String code){
         switch(code){
@@ -62,61 +57,32 @@ final class Blitz {
             case "WAS":case "WSH":return "Washington";default:return "";
         }
     }
-    static int helmetColor(String team){
-        switch(team){
-            case "ARI":case "BUF":case "LAC":case "MIA":case "IND":return 0xffe6edf2;
-            case "ATL":case "BAL":case "JAX":case "PIT":return 0xff191c23;
-            case "CIN":case "CLE":return 0xffff6610;
-            case "GB":return 0xffffbb18;
-            case "NO":case "SF":return 0xffd5b47a;
-            case "CAR":case "DAL":case "DET":case "LV":case "NE":return 0xffb5c3d2;
-            case "CHI":case "HOU":case "SEA":case "TEN":case "DEN":return 0xff182940;
-            case "TB":return 0xff756455;
-            default:return MatchDesign.teamColor(team);
-        }
-    }
     static View helmet(Activity a,String team,boolean left,int size){
-        FrameLayout frame=new FrameLayout(a);
-        int px=Ui.dp(a,size);
-        if(shell==null)shell=bitmap(a,"helmet.png");
-        ImageView img=new ImageView(a);
-        img.setImageBitmap(shell);
-        img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        if(!left)img.setScaleX(-1);
-        int col=helmetColor(team);
-        float r=Color.red(col)/210f,g=Color.green(col)/210f,b=Color.blue(col)/210f;
-        img.setColorFilter(new ColorMatrixColorFilter(new float[]{
-            1,-r,r,0,0, 0,1-g,g,0,0, 0,1-b,b,0,0, 0,0,0,1,0}));
-        frame.addView(img,new FrameLayout.LayoutParams(px,px,Gravity.CENTER));
-        int d=(int)(px*.42f);
-        FrameLayout logo=MatchDesign.logo(a,team,d);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(d,d,Gravity.CENTER);
-        logo.setTranslationX((left?-1:1)*px*.193f);
-        logo.setTranslationY(-px*.072f);
-        TextView fallback=(TextView)logo.getChildAt(1);
-        fallback.setTextColor(Color.red(col)+Color.green(col)+Color.blue(col)>450?DARK:Ui.WHITE);
-        fallback.setShadowLayer(2,0,1,0x99000000);
-        fit(fallback,5,Math.max(7,size/6),0);
-        frame.addView(logo,lp);
-        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        return frame;
+        return Arena.helmet(a,team,left,size);
     }
     static int width(Activity a){return a.getResources().getConfiguration().screenWidthDp;}
     static LinearLayout helmets(Activity a,String away,String home,SevenPick pick,boolean full){
         LinearLayout row=Ui.row(a);
-        int size=full?Math.min(170,(width(a)-42)/2):Math.min(105,(width(a)-110)/2);
+        int size=full?Math.min(194,(width(a)-32)/2):Math.min(122,(width(a)-96)/2);
         size=Math.max(54,size);
-        if(full)field(row);
+        if(full)row.setBackground(new BitmapDrawable(a.getResources(),Arena.art(a,"turf")));
         for(String code:new String[]{away,home}){
             LinearLayout holder=Ui.column(a);
             holder.setGravity(Gravity.CENTER);
             boolean chosen=code.equals(pick.winner);
             TextView badge=title(a,chosen?"TYP":"",full?14:11,DARK);
-            if(chosen)badge.setBackground(Ui.background(GOLD,5,a));
+            if(chosen)badge.setBackground(Arena.gold(a));
             badge.setContentDescription(chosen?"Typ aplikacji "+MatchDesign.teamName(code):null);
             Ui.gap(holder,a,3);
-            holder.addView(badge,new LinearLayout.LayoutParams(Ui.dp(a,full?70:52),Ui.dp(a,full?26:21)));
+            if(full)holder.addView(badge,new LinearLayout.LayoutParams(Ui.dp(a,full?70:52),Ui.dp(a,full?26:21)));
             holder.addView(helmet(a,code,code.equals(away),size),new LinearLayout.LayoutParams(-1,Ui.dp(a,size*.82f)));
+            if(!full){
+                TextView pickTag=Ui.text(a,chosen?"✓ TYP · "+MatchDesign.teamName(code).toUpperCase(MatchDesign.PL):"",14,DARK,true);
+                pickTag.getPaint().setTextSkewX(-.14f);
+                pickTag.setGravity(Gravity.CENTER);
+                if(chosen)pickTag.setBackground(Arena.gold(a));
+                holder.addView(fit(pickTag,9,15,0),new LinearLayout.LayoutParams(Ui.dp(a,size),Ui.dp(a,21)));
+            }
             row.addView(holder,weight(-2));
         }
         return row;
@@ -152,21 +118,22 @@ final class Blitz {
                 unit.addView(fit(city,10,15,23),new LinearLayout.LayoutParams(-1,Ui.dp(a,23)));
             }
             TextView name=fit(title(a,MatchDesign.teamName(code),20,Ui.WHITE),8,full?23:16,0);
-            name.setBackground(new Stripe(MatchDesign.teamColor(code)));
+            if(full)name.setBackground(new Stripe(Arena.color(code)));
             name.setShadowLayer(3,0,2,Color.BLACK);
-            unit.addView(name,new LinearLayout.LayoutParams(-1,Ui.dp(a,full?36:28)));
+            unit.addView(name,new LinearLayout.LayoutParams(-1,Ui.dp(a,full?36:23)));
             TextView chance=fit(title(a,pct(left?1-p:p),26,Ui.WHITE),12,full?36:22,0);
             unit.addView(chance,new LinearLayout.LayoutParams(-1,Ui.dp(a,full?52:34)));
             row.addView(unit,weight(-2));
         }
         box.addView(row);
         if(p>=0&&p<=1){
-            LinearLayout bar=Ui.row(a);
-            for(double value:new double[]{1-p,p}){
-                View v=new View(a);v.setBackgroundColor(bar.getChildCount()==0?AQUA:RED);
-                bar.addView(v,new LinearLayout.LayoutParams(0,Ui.dp(a,full?11:5),(float)value));
-            }
-            box.addView(bar);
+            View bar=new View(a);
+            int l=full?AQUA:Arena.accent(away),r=full?RED:Arena.accent(home);
+            if(l==r){l=AQUA;r=RED;}
+            bar.setBackground(Arena.bar(1-p,false,l,r));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,Ui.dp(a,full?12:10));
+            lp.setMargins(Ui.dp(a,6),0,Ui.dp(a,6),Ui.dp(a,6));
+            box.addView(bar,lp);
         }
     }
     static void section(Activity a,LinearLayout box,String one,String two){
@@ -184,15 +151,8 @@ final class Blitz {
     static void strip(Activity a,LinearLayout box,String label,double p){
         LinearLayout row=Ui.row(a);
         row.addView(Ui.text(a,label,15,Ui.WHITE,false),weight(-2));
-        LinearLayout graph=Ui.row(a);
-        for(double val:new double[]{1-p,p}){
-            int color=graph.getChildCount()==0?0xff017b7a:0xffb20a36;
-            View block=new View(a);block.setBackgroundColor(color);
-            graph.addView(block,new LinearLayout.LayoutParams(0,-1,(float)val));
-        }
         FrameLayout frame=new FrameLayout(a);
-        frame.setBackground(Ui.background(DARK,12,a));frame.setClipToOutline(true);
-        frame.addView(graph,new FrameLayout.LayoutParams(-1,-1));
+        frame.setBackground(Arena.bar(1-p,false,AQUA,RED));
         LinearLayout text=Ui.row(a);
         for(double value:new double[]{1-p,p}){
             TextView t=Ui.text(a,pct(value),16,Ui.WHITE,true);t.setGravity(Gravity.CENTER);
@@ -215,13 +175,13 @@ final class Blitz {
         section(a,box,"Skuteczność","ataku");
         for(String[] pair:new String[][]{{"all","Udane zagrania"},{"red_zone","W red zone"},{"third_long","Długie trzecie próby"}}){
             LinearLayout row=Ui.row(a);
-            row.setBackground(Ui.background(Ui.SURFACE,8,a));row.setClipToOutline(true);
+            row.setBackground(Arena.bar(.5,true,AQUA,RED));
             for(String side:new String[]{"away","", "home"}){
                 boolean mid=side.isEmpty();
                 TextView t=Ui.text(a,mid?pair[1]:success(ctx,side,pair[0]),16,Ui.WHITE,true);
                 t.setGravity(Gravity.CENTER);
-                if(!mid)t.setBackgroundColor("away".equals(side)?0xff007e7b:0xffaa1036);
-                row.addView(fit(t,10,mid?16:19,0),new LinearLayout.LayoutParams(0,Ui.dp(a,35),mid?2.3f:1));
+                t.getPaint().setTextSkewX(-.14f); t.setShadowLayer(3,0,2,Color.BLACK);
+                row.addView(fit(t,10,mid?16:19,0),new LinearLayout.LayoutParams(0,Ui.dp(a,35),mid?2.1f:1));
             }
             box.addView(row);Ui.gap(box,a,7);
         }
@@ -230,35 +190,7 @@ final class Blitz {
         double x=game.optDouble("away_points"),y=game.optDouble("home_points");
         if(!Double.isFinite(x)||!Double.isFinite(y))return;
         Ui.gap(box,a,10);
-        LinearLayout field=Ui.column(a);field(field);
-        int margin=Ui.dp(a,25);
-        field.setPadding(margin,margin,margin,margin);
-        LinearLayout board=Ui.column(a);
-        GradientDrawable panel=Ui.background(0xf5040b13,7,a);
-        panel.setStroke(Ui.dp(a,1),0xffbd9d59);
-        board.setBackground(panel);
-        board.setPadding(6,Ui.dp(a,8),6,Ui.dp(a,5));
-        board.addView(title(a,"Prognoza punktów",15,Ui.WHITE));
-        Ui.gap(board,a,5);Ui.divider(board,a);Ui.gap(board,a,5);
-        LinearLayout row=Ui.row(a);
-        for(String key:new String[]{"away_team","home_team"}){
-            TextView name=title(a,MatchDesign.teamName(game.optString(key)),12,Ui.WHITE);
-            name.setTypeface(face(a,"graduate"));
-            row.addView(fit(name,8,14,0),weight(Ui.dp(a,20)));
-        }
-        board.addView(row);
-        TextView score=title(a,Math.round(x)+"  –  "+Math.round(y),40,GOLD);
-        int dot=Math.max(3,Ui.dp(a,2.4f));
-        Bitmap tile=Bitmap.createBitmap(dot,dot,Bitmap.Config.ARGB_8888);
-        Canvas lamps=new Canvas(tile);
-        lamps.drawColor(0xff9a540f);
-        Paint bulb=new Paint(Paint.ANTI_ALIAS_FLAG);
-        bulb.setColor(0xffffdf7b);
-        lamps.drawCircle(dot*.5f,dot*.5f,dot*.43f,bulb);
-        score.getPaint().setShader(new BitmapShader(tile,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT));
-        score.setShadowLayer(7,0,0,0xafff9000);
-        board.addView(fit(score,16,45,0),new LinearLayout.LayoutParams(-1,Ui.dp(a,65)));
-        field.addView(board);box.addView(field);
+        box.addView(new Arena.Scoreboard(a,game),new LinearLayout.LayoutParams(-1,-2));
     }
     static void votes(Activity a,LinearLayout box,JSONObject game,SevenPick pick){
         if(!pick.voted)return;

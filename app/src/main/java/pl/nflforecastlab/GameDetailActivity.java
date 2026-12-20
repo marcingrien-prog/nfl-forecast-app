@@ -29,7 +29,7 @@ public class GameDetailActivity extends Activity {
         snapshot = getIntent().getStringExtra("snapshot");
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        MatchDesign.screenPadding(this, root, 14, 8, 8);
+        MatchDesign.screenPadding(this, root, 8, 3, 4);
         LinearLayout toolbar = Ui.row(this);
         TextView back = Ui.text(this, "‹", 36, Ui.MINT, false);
         back.setGravity(Gravity.CENTER_VERTICAL);
@@ -90,6 +90,14 @@ public class GameDetailActivity extends Activity {
             Blitz.strip(this,content,"Po korekcie",odds.home);
         }
         String label=status.attention()&&rating.available?odds.badge:"Raporty i zmiany składu";
+        if(adjusted){
+            String weaker=odds.home>odds.base?away:home;
+            JSONObject side=game.optJSONObject("availability_v1").optJSONObject("teams").optJSONObject(weaker);
+            String change="Osłabienie obrony";
+            if(RosterStatus.names(side.optJSONArray("line")).size()>=2)change="Osłabienie linii ofensywnej";
+            for(String msg:RosterStatus.names(side.optJSONArray("qb")))if(msg.endsWith(" (poprzedni QB) poza grą"))change="Zmiana rozgrywającego";
+            label=change+"\n"+MatchDesign.teamName(weaker)+String.format(MatchDesign.PL,"  −%.1f pkt proc.",Math.abs(odds.home-odds.base)*100);
+        }
         if(status.stale)label+=" · odśwież dane";
         if(roster.getChildCount()>0)disclosure(label,roster,null,adjusted||status.stale?Blitz.GOLD:Ui.WHITE);
         Blitz.attack(this,content,game);
@@ -117,13 +125,14 @@ public class GameDetailActivity extends Activity {
     private void disclosure(String label, LinearLayout body, Runnable populate, int color) {
         Ui.gap(content, this, 9);
         LinearLayout header = Ui.row(this);
-        header.setBackground(Ui.background(Ui.SURFACE, 12, this));
+        boolean impact=label.contains("\n")&&label.contains("pkt proc.");
+        header.setBackground(impact?Arena.gold(this):Ui.background(Ui.SURFACE, 12, this));
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 52));
         int pad = Ui.dp(this, 14);
         header.setPadding(pad, pad / 2, pad, pad / 2);
-        header.addView(Ui.text(this, label, 16, color, true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView arrow = Ui.text(this, "+", 20, Ui.MINT, false);
+        TextView caption=Ui.text(this,label,impact?18:16,impact?Ui.BG:color,true); if(impact)caption.getPaint().setTextSkewX(-.1f);header.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow = Ui.text(this, "+", 20, impact?Ui.BG:Ui.MINT, false);
         header.addView(arrow);
         header.setFocusable(true);
         header.setContentDescription("Rozwiń " + label);
