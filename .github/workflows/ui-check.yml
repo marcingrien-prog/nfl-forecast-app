@@ -11,10 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Load signed version 0.7.0
+      - name: Load signed version 0.8.0
         run: |
-          git fetch origin private-builds/15
-          git show FETCH_HEAD:nfl-prognozy.apk > test.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Check private release on Android 14
@@ -47,8 +45,15 @@ jobs:
           adb shell settings put global auto_time 0
           adb shell svc wifi disable
           adb shell svc data disable
+          adb root || true
+          adb wait-for-device
           adb shell date 122010002026.00 || true
           adb shell date
+          for attempt in {1..12}; do
+            git fetch origin private-builds/17 && break
+            sleep 5
+          done
+          git show FETCH_HEAD:nfl-prognozy.apk > test.apk
           adb install test.apk
           adb shell am start -W -n pl.nflforecastlab/.MainActivity
           sleep 5

@@ -19,13 +19,30 @@ def tap(nodes,match):
             adb('shell','input','tap',(x+r)//2,(y+b)//2)
             return True
     return False
+def swipe():
+    adb('shell','input','swipe','355','1260','355','400','550')
+def findgame(nodes,team):
+    for n in nodes:
+        if n['text'].upper()==team:
+            x,y,r,b=map(int,re.findall(r'\d+',n['bounds']))
+            adb('shell','input','tap',(x+r)//2,(y+b)//2)
+            return True
+    return False
 nodes=capture('list')
-if tap(nodes,lambda n:n['class']=='android.widget.LinearLayout' and n['content-desc']=='' and int(re.findall(r'\d+',n['bounds'])[3])-int(re.findall(r'\d+',n['bounds'])[1])>160):
-    details=capture('game')
-    if tap(details,lambda n:n['content-desc'].startswith('Rozwiń ')):
-        capture('roster')
-    adb('shell','input','keyevent','4')
-    time.sleep(1)
-if tap(nodes,lambda n:n['content-desc'] in ['Informacje','Info']):
-    capture('info')
-
+for i in range(5):
+    if findgame(nodes,'JAGUARS'):break
+    swipe()
+    nodes=capture('next'+str(i))
+else:
+    raise RuntimeError('No Jaguars match')
+details=capture('game')
+swipe()
+capture('stats')
+swipe()
+capture('votes')
+adb('shell','input','keyevent','4')
+time.sleep(1)
+adb('shell','wm','size','640x1440')
+time.sleep(1)
+adb('shell','input','swipe','320','410','320','1230','300')
+capture('small')
