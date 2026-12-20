@@ -54,6 +54,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final String AVAILABILITY = DEFAULT_FEED.replace("forecast.json","availability.json");
+
+    private void mergeReports(JSONObject target, JSONObject reports) {
+        JSONArray rows=target.optJSONArray("games");
+        if(rows==null || reports==null)return;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.optJSONObject(i);
+            if(row==null)continue;
+            JSONObject extra=reports.optJSONObject(row.optString("game_id"));
+            if(extra==null || !row.optString("game_id").equals(extra.optString("game_id")))continue;
+            java.time.Instant kickoff=RosterStatus.parse(row.optString("kickoff_utc"));
+            if(kickoff==null || !kickoff.equals(RosterStatus.parse(extra.optString("kickoff_utc"))))continue;
+            try {row.put("availability_v1",extra);} catch(org.json.JSONException ignored){}
+        }
+    }
+
     private void prepareRound() {
         if (forecast == null) return;
         JSONArray rows = forecast.optJSONArray("games");
@@ -255,6 +271,7 @@ public class MainActivity extends Activity {
         infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
         infoLine("Szanse i typy", "Elo i model sytuacyjny wyznaczają szanse. Poniżej 65% o typie w sezonie zasadniczym decyduje większość z siedmiu głosów SPLOT, jeśli dostępny jest pełny zestaw. Głosowanie nie zmienia procentów. Punkty prognozuje model Ridge.");
         infoLine("Skuteczność", "Zakładka Skuteczność rozlicza prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z symulacji i są liczone osobno.");
+        infoLine("Alerty składu", "Sprawdzamy zmianę QB, zapowiedzi klubów oraz brak co najmniej dwóch regularnych zawodników obrony lub linii ofensywnej. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach. Źródła to nflverse, NFL i wybrane komunikaty klubów. Brak alertu nie potwierdza pełnego składu.");
         infoLine("Historia prywatna", "Pierwszą prognozę pobraną z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 równolegle sprawdzamy korektę ryzyka bez zmiany widocznych szans.");
         infoLine("Tryb offline", "Ostatnio pobrany plik prognoz i logotypy zapisane na urządzeniu");
         Ui.gap(content, this, 16);
@@ -310,6 +327,18 @@ public class MainActivity extends Activity {
                 String json = download(endpoint);
                 JSONObject next = new JSONObject(json);
                 if (next.optInt("schema_version", 0) < 1 || next.optInt("schema_version", 0) > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy plik prognoz");
+                JSONObject reports=null;
+                if(DEFAULT_FEED.equals(endpoint)){
+                    try {
+                        reports=new JSONObject(download(AVAILABILITY));
+                        getPreferences(MODE_PRIVATE).edit().putString("last_reports",reports.toString()).apply();
+                    } catch(Exception unavailable){
+                        try { reports=new JSONObject(getPreferences(MODE_PRIVATE).getString("last_reports","{}")); }
+                        catch(Exception ignored){}
+                    }
+                    mergeReports(next,reports);
+                    json=next.toString();
+                }
                 forecastOk = true;
                 getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
                 runOnUiThread(() -> {
@@ -372,7 +401,7 @@ public class MainActivity extends Activity {
         HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.2");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.5");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());

@@ -151,6 +151,7 @@ public class GameDetailActivity extends Activity {
         TextView selection = MatchDesign.heading(this, pick.label, 25);
         if (pick.voted) selection.setTextColor(Ui.CYAN);
         box.addView(selection);
+        rosterPanel(box,RosterStatus.of(game));
         if (!pick.explanation.isEmpty()) {
             Ui.gap(box, this, 5);
             box.addView(Ui.text(this, pick.explanation, 14, pick.missing || pick.changed ? amber : Ui.WHITE, false));
@@ -271,6 +272,47 @@ public class GameDetailActivity extends Activity {
         statistics.addView(Ui.text(this, method, 14, Ui.WHITE, false));
         Ui.gap(statistics, this, 17);
         statistics.addView(Ui.text(this, "Źródło: nflverse (CC BY 4.0)  •  Dane: " + MainActivity.snapshotDate(snapshot == null ? "" : snapshot), 11, Ui.MUTED, false));
+    }
+
+    private void rosterPanel(LinearLayout parent, RosterStatus status) {
+        if (!"REG".equals(game.optString("game_type","REG"))) return;
+        int amber = 0xFFFFD28B;
+        Ui.gap(parent,this,10);
+        LinearLayout panel = Ui.column(this);
+        int pad=Ui.dp(this,12);
+        panel.setPadding(pad,pad,pad,pad);
+        panel.setBackground(Ui.background(status.attention()?0xFF3B3025:Ui.BG,12,this));
+        panel.addView(Ui.text(this,status.label,16,status.attention()?amber:Ui.CYAN,true));
+        for(String reason:status.warnings){
+            Ui.gap(panel,this,5);
+            panel.addView(Ui.text(this,reason,15,Ui.WHITE,false));
+        }
+        for(String reason:status.info){
+            Ui.gap(panel,this,5);
+            panel.addView(Ui.text(this,reason,14,Ui.WHITE,false));
+        }
+        for(String url:status.links){
+            Uri uri=httpsSource(url);
+            if(uri==null)continue;
+            TextView link=Ui.text(this,"Komunikat klubu  ↗  "+uri.getHost(),13,Ui.MINT,true);
+            link.setMinHeight(Ui.dp(this,44));
+            link.setGravity(Gravity.CENTER_VERTICAL);
+            link.setOnClickListener(v -> openSource(uri));
+            panel.addView(link);
+        }
+        if(status.checked!=null)panel.addView(Ui.text(this,
+                "Odczyt raportów  ·  "+MainActivity.snapshotDate(status.checked.toString())+"  PL",12,Ui.MUTED,false));
+        if(status.officialTime!=null)panel.addView(Ui.text(this,
+                "Lista NFL  ·  "+MainActivity.snapshotDate(status.officialTime.toString())+"  PL",12,Ui.MUTED,false));
+        else if(status.chartTime!=null)panel.addView(Ui.text(this,
+                "Hierarchia QB  ·  "+MainActivity.snapshotDate(status.chartTime.toString())+"  PL",12,Ui.MUTED,false));
+        if(status.stale || status.partial || status.officialTime==null){
+            String hint=status.stale?"Dane mogą być nieaktualne. Odśwież przed meczem.":
+                    status.partial?"Niepełne dane o składzie.":"Brak potwierdzonej listy nieaktywnych NFL.";
+            panel.addView(Ui.text(this,hint,13,status.stale?amber:Ui.MUTED,false));
+        }
+        if(status.attention())panel.addView(Ui.text(this,"Typ i procenty pozostają bez zmian.",13,Ui.MUTED,false));
+        parent.addView(panel);
     }
 
     private void renderUpdates(String away, String home) {

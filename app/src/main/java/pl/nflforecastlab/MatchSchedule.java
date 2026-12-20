@@ -13,7 +13,7 @@ import java.util.List;
 final class MatchSchedule {
     private static final int AMBER = 0xFFFFD28B;
     private static final String[] FILTERS = {
-            "Wszystkie", "Wyróżnione", "Wyrównane", "Różne typy Elo i modelu sytuacyjnego"
+            "Wszystkie", "Wyróżnione", "Wyrównane", "Różne typy Elo i modelu sytuacyjnego", "Alerty składu"
     };
     private boolean ranking;
     private int filter;
@@ -61,7 +61,7 @@ final class MatchSchedule {
             if (r.available) total++;
             if (r.lastWeek) warning = r.warning;
             if (filter == 0 || (filter == 1 && r.featured) || (filter == 2 && r.tier == 1)
-                    || (filter == 3 && disagree(game))) shown.add(game);
+                    || (filter == 3 && disagree(game)) || (filter == 4 && RosterStatus.of(game).attention())) shown.add(game);
         }
         if (ranking) shown.sort(Reliability.RANKING);
         LinearLayout tools = Ui.row(a);
@@ -129,6 +129,14 @@ final class MatchSchedule {
         int accent = r.lastWeek ? AMBER : r.featured ? Ui.MINT : Ui.WHITE;
         box.addView(Ui.text(a, r.featured ? "★  Wyróżnienie  ·  " + r.label : r.label, 14, accent, true));
         Ui.gap(box, a, 8);
+        RosterStatus status=RosterStatus.of(game);
+        if(status.attention() || status.stale){
+            TextView badge=Ui.text(a,status.attention()?status.label:"Odśwież dane o składzie",14,AMBER,true);
+            badge.setBackground(Ui.background(0xFF3B3025,10,a));
+            badge.setPadding(Ui.dp(a,10),Ui.dp(a,6),Ui.dp(a,10),Ui.dp(a,6));
+            box.addView(badge);
+            Ui.gap(box,a,6);
+        }
         if (pick.voted) box.addView(Ui.text(a, "Szanse modelu bazowego", 13, Ui.MUTED, false));
         team(a, box, away, r.available ? 1 - p : Double.NaN);
         team(a, box, home, r.available ? p : Double.NaN);
