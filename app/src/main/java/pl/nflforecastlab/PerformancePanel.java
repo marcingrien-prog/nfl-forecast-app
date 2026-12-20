@@ -216,7 +216,7 @@ final class PerformancePanel {
 
     private static LinearLayout card(Context ctx) {
         LinearLayout card = Ui.column(ctx);
-        card.setBackground(Ui.background(Ui.SURFACE, 16, ctx));
+        card.setBackground(Ui.background(Ui.PANEL, 16, ctx));
         int inset = Ui.dp(ctx, 14);
         card.setPadding(inset, inset, inset, inset);
         return card;

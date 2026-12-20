@@ -135,7 +135,7 @@ final class MatchSchedule {
         String away = game.optString("away_team"), home = game.optString("home_team");
         double p = RosterOdds.probability(game);
         LinearLayout box=Ui.column(a);
-        box.setBackground(Ui.outline(Blitz.DARK,r.featured?Blitz.GOLD:0xffb69345,a));
+        box.setBackground(Ui.outline(0xA304101A,r.featured?Blitz.GOLD:0xffb69345,a));
         box.setClipToOutline(true);
         int pad=Ui.dp(a,1);
         box.setPadding(pad,pad,pad,pad);

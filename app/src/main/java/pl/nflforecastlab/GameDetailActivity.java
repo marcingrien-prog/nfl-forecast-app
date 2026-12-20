@@ -28,7 +28,7 @@ public class GameDetailActivity extends Activity {
         catch (Exception e) { finish(); return; }
         snapshot = getIntent().getStringExtra("snapshot");
         LinearLayout root = Ui.column(this);
-        root.setBackgroundColor(Ui.BG);
+        Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 8, 3, 4);
         LinearLayout toolbar = Ui.row(this);
         TextView back = Ui.text(this, "‹", 36, Ui.MINT, false);
@@ -126,7 +126,7 @@ public class GameDetailActivity extends Activity {
         Ui.gap(content, this, 9);
         LinearLayout header = Ui.row(this);
         boolean impact=label.contains("\n")&&label.contains("pkt proc.");
-        header.setBackground(impact?Arena.gold(this):Ui.background(Ui.SURFACE, 12, this));
+        header.setBackground(impact?Arena.gold(this):Ui.background(Ui.PANEL, 12, this));
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(Ui.dp(this, 52));
         int pad = Ui.dp(this, 14);
@@ -247,7 +247,7 @@ public class GameDetailActivity extends Activity {
         LinearLayout panel = Ui.column(this);
         int pad=Ui.dp(this,12);
         panel.setPadding(pad,pad,pad,pad);
-        panel.setBackground(Ui.background(Ui.SURFACE,12,this));
+        panel.setBackground(Ui.background(Ui.PANEL,12,this));
         RosterOdds odds=new RosterOdds(game,java.time.Instant.now());
         panel.addView(Ui.text(this,status.label,16,status.attention()?amber:Ui.CYAN,true));
         if(status.attention() && Double.isFinite(odds.home))panel.addView(Ui.text(this,odds.details,15,Ui.WHITE,true));
@@ -289,7 +289,7 @@ public class GameDetailActivity extends Activity {
         LinearLayout box = Ui.column(this);
         int pad = Ui.dp(this, 15);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, this));
+        box.setBackground(Ui.outline(Ui.PANEL, Ui.SURFACE_ALT, this));
         box.addView(MatchDesign.heading(this, "Historia prognozy bazowej", 18));
         int shown = 0;
         for (int i = updates.length() - 1; i >= 0 && shown < 3; i--) {

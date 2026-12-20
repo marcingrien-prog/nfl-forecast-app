@@ -40,7 +40,7 @@ final class SignalPanel {
         LinearLayout box = Ui.column(a);
         int pad = Ui.dp(a, 15);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(Ui.outline(Ui.SURFACE, Ui.SURFACE_ALT, a));
+        box.setBackground(Ui.outline(Ui.PANEL, Ui.SURFACE_ALT, a));
         box.addView(Ui.text(a, "4 SYGNAŁY SPLOT  /  INFORMACYJNIE", 12, Ui.MUTED, true));
         Ui.gap(box, a, 4);
         box.addView(Ui.text(a, split.label, 21, accent(split), true));

@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
 
     private void buildShell() {
         LinearLayout root = Ui.column(this);
-        root.setBackgroundColor(Ui.BG);
+        Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 7, 0, 3);
         header=Ui.row(this);
         status = Ui.text(this, "", 12, Ui.MUTED, false);
@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
                 content.addView(Ui.text(this, gameDate(day), 14, Ui.MUTED, true));
                 Ui.gap(content, this, 7);
                 item = Ui.column(this);
-                item.setBackground(Ui.background(Ui.SURFACE, 16, this));
+                item.setBackground(Ui.background(Ui.PANEL, 16, this));
                 int inset = Ui.dp(this, 14);
                 item.setPadding(inset, 0, inset, 0);
                 content.addView(item);
@@ -336,7 +336,7 @@ public class MainActivity extends Activity {
 
     private void infoLine(String title, String value) {
         LinearLayout card = Ui.column(this);
-        card.setBackground(Ui.background(Ui.SURFACE, 14, this));
+        card.setBackground(Ui.background(Ui.PANEL, 14, this));
         int pad = Ui.dp(this, 14);
         card.setPadding(pad, 0, pad, 0);
         LinearLayout row = Ui.row(this);

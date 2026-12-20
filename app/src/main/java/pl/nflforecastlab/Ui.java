@@ -12,6 +12,7 @@ import android.widget.TextView;
 final class Ui {
     static final int BG = 0xFF030D17;
     static final int SURFACE = Color.rgb(18, 39, 62);
+    static final int PANEL = 0xC210243A;
     static final int SURFACE_ALT = Color.rgb(26, 51, 76);
     static final int WHITE = Color.rgb(246, 249, 253);
     static final int MUTED = Color.rgb(162, 183, 204);
