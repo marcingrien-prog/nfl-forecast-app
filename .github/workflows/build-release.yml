@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/version-0.7.0']
+    paths: ['.github/version-0.8.0']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         env:
           NFL_SIGNING_PASSWORD: ${{ secrets.NFL_SIGNING_PASSWORD }}
           NFL_VERSION_CODE: ${{ github.run_number }}
-          NFL_VERSION_NAME: 0.7.0
+          NFL_VERSION_NAME: 0.8.0
         run: gradle --no-daemon assembleRelease
       - name: Verify release signature
         run: |
@@ -62,3 +62,4 @@ jobs:
           git update-index --add --cacheinfo 100644,$(git hash-object -w SHA256.txt),SHA256.txt
           rev=$(git commit-tree "$(git write-tree)" -m "Private verified APK for $GITHUB_SHA")
           git push origin "$rev:refs/heads/private-builds/$GITHUB_RUN_NUMBER"
+

@@ -120,31 +120,28 @@ final class MatchSchedule {
         SevenPick pick = SevenPick.of(game);
         String away = game.optString("away_team"), home = game.optString("home_team");
         double p = RosterOdds.probability(game);
-        LinearLayout box = Ui.column(a);
-        int pad = Ui.dp(a, 14);
-        box.setPadding(pad, Ui.dp(a, 9), pad, Ui.dp(a, 10));
-        box.setBackground(Ui.background(Ui.SURFACE, 16, a));
-        LinearLayout top = Ui.row(a);
-        if (ranking && rank > 0) {
-            TextView place = Ui.text(a, "#" + rank, 14, Ui.CYAN, true);
-            place.setPadding(0, 0, Ui.dp(a, 10), 0);
-            top.addView(place);
-        }
-        top.addView(Ui.text(a, MatchDesign.dateLine(game), 13, Ui.MUTED, false),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        if (r.featured) {
-            TextView star = Ui.text(a, "★   ", 16, Ui.MINT, true);
-            star.setContentDescription("Wyróżniony mecz");
-            top.addView(star);
-        }
-        TextView arrow = Ui.text(a, "›", 21, Ui.MUTED, false);
-        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        top.addView(arrow);
+        LinearLayout box=Ui.column(a);
+        box.setBackground(Ui.outline(Blitz.DARK,r.featured?Blitz.GOLD:0xff506070,a));
+        box.setClipToOutline(true);
+        int pad=Ui.dp(a,8);
+        box.setPadding(pad,pad,pad,pad);
+        String date=MatchDesign.day(game)==null?"Termin do potwierdzenia":MatchDesign.day(game).format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMMM",MatchDesign.PL));
+        String place=ranking&&rank>0?"#"+rank+"   ":"";
+        LinearLayout top=Ui.row(a);
+        top.addView(Ui.text(a,place+date,14,Ui.MUTED,true),new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(Ui.text(a,r.featured?"★   ›":"›",18,Blitz.GOLD,true));
         box.addView(top);
-        // Keep the pick on the selected team's row, even when SPLOT prefers the underdog.
-        team(a, box, away, r.available ? 1 - p : Double.NaN, pick.winner);
-        team(a, box, home, r.available ? p : Double.NaN, pick.winner);
-
+        LinearLayout panel=Ui.row(a);
+        String time=MatchDesign.time(game);
+        TextView start=Blitz.title(a,time.isEmpty()?"–":time,15,Ui.WHITE);
+        panel.addView(Blitz.fit(start,9,16,0),new LinearLayout.LayoutParams(Ui.dp(a,57),Ui.dp(a,42)));
+        View divider=new View(a);divider.setBackgroundColor(Blitz.GOLD);
+        panel.addView(divider,new LinearLayout.LayoutParams(Ui.dp(a,1),-1));
+        LinearLayout sides=Ui.column(a);
+        sides.setBackground(new MatchDesign.RivalryBackground(a,away,home));
+        Blitz.teams(a,sides,game,false);
+        panel.addView(sides,new LinearLayout.LayoutParams(0,-2,1));
+        box.addView(panel);
         String note = "";
         if (!r.available) note = "Brak prognozy";
         else if (pick.winner.isEmpty()) note = "Brak faworyta";
@@ -174,40 +171,4 @@ final class MatchSchedule {
         return text.isEmpty() ? note : text + "\n" + note;
     }
 
-    private static void team(Activity a, LinearLayout box, String code, double probability, String winner) {
-        LinearLayout row = Ui.row(a);
-        row.setMinimumHeight(Ui.dp(a, 39));
-        boolean picked = !winner.isEmpty() && winner.equals(code);
-        android.content.res.Configuration config = a.getResources().getConfiguration();
-        boolean compact = config.screenWidthDp / config.fontScale < 345;
-        boolean large = config.screenWidthDp / config.fontScale < 235;
-        int logoDp = compact ? 26 : 31;
-        View logo = MatchDesign.logo(a, code, logoDp);
-        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        int size = Ui.dp(a, logoDp);
-        row.addView(logo, new LinearLayout.LayoutParams(size, size));
-        TextView name = Ui.text(a, compact ? code : MatchDesign.teamName(code), 16, Ui.WHITE, picked);
-        if (compact) name.setContentDescription(MatchDesign.teamName(code));
-        name.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 3), 0);
-        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        if (picked) {
-            TextView tag = Ui.text(a, "TYP", 11, Ui.BG, true);
-            tag.setContentDescription("Typ aplikacji");
-            tag.setBackground(Ui.background(Ui.MINT, 6, a));
-            tag.setPadding(Ui.dp(a, 6), Ui.dp(a, 2), Ui.dp(a, 6), Ui.dp(a, 2));
-            row.addView(tag);
-        }
-        String chance = Double.isFinite(probability)
-                ? String.format(MatchDesign.PL, "%.1f%%", probability * 100) : "—";
-        TextView value = Ui.text(a, chance, 18, Ui.WHITE, true);
-        value.setGravity(Gravity.END);
-        value.setMinWidth((int) Math.ceil(value.getPaint().measureText("100,0%")) + Ui.dp(a, 6));
-        if (large) {
-            box.addView(row);
-            box.addView(value, new LinearLayout.LayoutParams(-1, -2));
-        } else {
-            row.addView(value);
-            box.addView(row);
-        }
-    }
 }

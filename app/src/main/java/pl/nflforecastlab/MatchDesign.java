@@ -71,10 +71,11 @@ final class MatchDesign {
         return LABELS.getOrDefault(code, code);
     }
 
-    static TextView heading(Context context, String value, int size) {
-        TextView text = Ui.text(context, value, size, Ui.WHITE, true);
-        text.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        return text;
+    static int teamColor(String team){return COLORS.getOrDefault(team,Ui.SURFACE_ALT);}
+    static TextView heading(Context context,String value,int size){
+        TextView t=Blitz.title(context,value,Math.max(14,size-3),Ui.WHITE);
+        t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        return t;
     }
 
     static ZonedDateTime kickoff(JSONObject game) {
@@ -176,9 +177,10 @@ final class MatchDesign {
             Ui.gap(tab, activity, 4);
             String[] shortLabels={"Mecze","Wyniki","Trafność","Info"};
             TextView label = Ui.text(activity, shortLabels[i], 14, color, active);
+            label.setTypeface(Blitz.face(activity,"graduate"));
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             label.setSingleLine(true);
-            label.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
+            label.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
             label.setGravity(Gravity.CENTER);
             tab.addView(label, new LinearLayout.LayoutParams(-1, Ui.dp(activity, 24)));
             tab.setOnClickListener(v -> onSelect.accept(index));
@@ -197,7 +199,7 @@ final class MatchDesign {
         return texture;
     }
 
-    private static final class RivalryBackground extends Drawable {
+    static final class RivalryBackground extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Path diagonal = new Path();
         private final Bitmap fabric;

@@ -1,3 +1,4 @@
+import java.util.Base64
 plugins {
     id("com.android.application")
 }
@@ -11,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NFL_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.7.0"
+        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.8.0"
     }
 
     val keystorePath = System.getenv("NFL_RELEASE_KEYSTORE")
@@ -26,3 +27,26 @@ android {
         buildTypes.getByName("release").signingConfig = privateRelease
     }
 }
+
+val blitzDir = layout.buildDirectory.dir("generated/blitzAssets")
+val decodeBlitz by tasks.registering {
+    val source = layout.projectDirectory.dir("blitz")
+    inputs.dir(source)
+    outputs.dir(blitzDir)
+    doLast {
+        val folder = blitzDir.get().dir("blitz").asFile
+        folder.mkdirs()
+        source.asFile.listFiles()!!.filter { it.extension == "b64" }.forEach { src ->
+            val ext = when (src.nameWithoutExtension) {
+                "stadium" -> "jpg"
+                "helmet" -> "png"
+                else -> "ttf"
+            }
+            folder.resolve(src.nameWithoutExtension + "." + ext).writeBytes(
+                Base64.getDecoder().decode(src.readText().trim())
+            )
+        }
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(blitzDir)
+tasks.named("preBuild").configure { dependsOn(decodeBlitz) }

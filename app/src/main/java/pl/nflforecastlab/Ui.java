@@ -10,12 +10,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class Ui {
-    static final int BG = Color.rgb(6, 18, 35);
+    static final int BG = 0xFF030D17;
     static final int SURFACE = Color.rgb(18, 39, 62);
     static final int SURFACE_ALT = Color.rgb(26, 51, 76);
     static final int WHITE = Color.rgb(246, 249, 253);
     static final int MUTED = Color.rgb(162, 183, 204);
-    static final int MINT = Color.rgb(80, 225, 184);
+    static final int MINT = 0xFFFFD260;
     static final int CYAN = Color.rgb(70, 202, 241);
 
     private Ui() { }
@@ -29,7 +29,8 @@ final class Ui {
         view.setText(value);
         view.setTextSize(sp);
         view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setTypeface(Blitz.face(context,"barlow"));
+        view.getPaint().setFakeBoldText(bold);
         return view;
     }
 
@@ -70,4 +71,3 @@ final class Ui {
         parent.addView(line, new LinearLayout.LayoutParams(-1, dp(context, 1)));
     }
 }
-

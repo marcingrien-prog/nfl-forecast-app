@@ -309,9 +309,9 @@ public class MainActivity extends Activity {
                 + "Liczy się potwierdzony brak rozgrywającego z największą liczbą akcji w poprzednim meczu, co najmniej dwóch regularnych graczy linii ofensywnej lub dwóch regularnych obrońców. Po każdej stronie uwzględniamy największy wpływ. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach.\n\n"
                 + "Sama zmiana na liście rozgrywających (QB) nie wystarcza do korekty. Brak alertu nie potwierdza pełnego składu.");
         infoLine("Jak liczymy skuteczność?",
-                "Zakładka Trafność rozlicza bazowe prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z osobnej symulacji.");
+                "Zakładka Trafność rozlicza bazowe prognozy zapisane przez oficjalne źródło przed meczem. Głosowanie SPLOT i korekty składu są liczone osobno.");
         infoLine("Skąd pochodzą dane?",
-                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Logotypy drużyn pobieramy z ESPN CDN.");
+                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Logotypy drużyn pobieramy z ESPN CDN. Kaski to ilustracje w barwach klubów.");
         infoLine("Co zostaje na telefonie?",
                 "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą prognozę z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
         Ui.gap(content, this, 14);
