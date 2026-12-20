@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Load signed version 0.8.0
+      - name: Load signed version 0.9.0
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -48,13 +48,15 @@ jobs:
           adb shell date 122010002026.00 || true
           adb shell date
           for attempt in {1..12}; do
-            git fetch origin private-builds/18 && break
+            git fetch origin private-builds/19 && break
             sleep 5
           done
           git show FETCH_HEAD:nfl-prognozy.apk > test.apk
+          adb shell svc wifi disable
+          adb shell svc data disable
           adb install test.apk
           adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 16
+          sleep 5
           python3 tests/screens.py
           export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
           for file in screen-*.png; do

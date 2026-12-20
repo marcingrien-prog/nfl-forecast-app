@@ -20,7 +20,7 @@ def tap(nodes,match):
             return True
     return False
 def swipe():
-    adb('shell','input','swipe','355','1260','355','400','550')
+    adb('shell','input','swipe','355','1260','355','540','650')
 def findgame(nodes,team):
     for n in nodes:
         if n['text'].upper()==team:
@@ -35,12 +35,14 @@ for i in range(5):
     nodes=capture('next'+str(i))
 else:
     raise RuntimeError('No Jaguars match')
-time.sleep(4)
+time.sleep(1)
 details=capture('game')
 swipe()
 capture('stats')
 swipe()
 capture('votes')
+swipe()
+capture('footer')
 adb('shell','input','keyevent','4')
 time.sleep(1)
 adb('shell','wm','size','640x1440')
