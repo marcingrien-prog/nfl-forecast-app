@@ -54,8 +54,16 @@ jobs:
           git show FETCH_HEAD:nfl-prognozy.apk > test.apk
           adb install test.apk
           adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 16
-          python3 tests/screens.py
+          sleep 12
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell cmd statusbar collapse
+          adb shell am start -W -n pl.nflforecastlab/.MainActivity
+          sleep 6
+          adb shell dumpsys window | grep mCurrentFocus || true
+          adb exec-out screencap -p > screen-initial.png
+          status=0
+          python3 tests/screens.py || status=$?
           export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
           for file in screen-*.png; do
             if [ $(stat -c%s "$file") -gt 990000 ]; then
@@ -66,3 +74,4 @@ jobs:
           done
           rev=$(git commit-tree "$(git write-tree)" -m "Private Android preview for $GITHUB_SHA")
           git push origin "$rev:refs/heads/private-screens/$GITHUB_RUN_NUMBER"
+          exit "$status"
