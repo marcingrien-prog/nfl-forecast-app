@@ -29,6 +29,9 @@ def findgame(nodes,team):
             return True
     return False
 nodes=capture('list')
+for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Informacje','info'),('Mecze','schedule')]:
+    assert tap(nodes,lambda n:n['content-desc']==label),label
+    nodes=capture(name)
 for i in range(5):
     if findgame(nodes,'JAGUARS'):break
     swipe()
