@@ -35,6 +35,7 @@ for i in range(5):
     nodes=capture('next'+str(i))
 else:
     raise RuntimeError('No Jaguars match')
+time.sleep(4)
 details=capture('game')
 swipe()
 capture('stats')

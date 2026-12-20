@@ -43,20 +43,18 @@ jobs:
           adb shell wm density 320
           adb shell input keyevent 82
           adb shell settings put global auto_time 0
-          adb shell svc wifi disable
-          adb shell svc data disable
           adb root || true
           adb wait-for-device
           adb shell date 122010002026.00 || true
           adb shell date
           for attempt in {1..12}; do
-            git fetch origin private-builds/17 && break
+            git fetch origin private-builds/18 && break
             sleep 5
           done
           git show FETCH_HEAD:nfl-prognozy.apk > test.apk
           adb install test.apk
           adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 5
+          sleep 16
           python3 tests/screens.py
           export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
           for file in screen-*.png; do
