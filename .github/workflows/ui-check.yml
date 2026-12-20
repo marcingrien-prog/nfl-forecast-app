@@ -1,0 +1,49 @@
+name: Private Android UI check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ui-check.yml']
+jobs:
+  preview:
+    if: github.event.repository.private == true
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load signed version 0.7.0
+        run: |
+          git fetch origin private-builds/15
+          git show FETCH_HEAD:nfl-prognozy.apk > test.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Check private release on Android 14
+        if: github.event_name == 'push' && github.event.repository.private == true
+        timeout-minutes: 8
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo setfacl -m u:"$USER":rw /dev/kvm || sudo chown "$USER" /dev/kvm
+          sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" > "$RUNNER_TEMP/sdk.log"
+          echo no | avdmanager create avd -n nfl -k "system-images;android-34;google_apis;x86_64" --force
+          emulator -avd nfl -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 160 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell settings put global auto_time 0
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell date 122010002026.00 || true
+          adb shell date
+          adb install test.apk
+          adb shell am start -W -n pl.nflforecastlab/.MainActivity
+          sleep 5
+          python3 tests/screens.py
+          export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
+          for file in screen-*.png; do
+            git update-index --add --cacheinfo 100644,$(git hash-object -w "$file"),"$file"
+          done
+          rev=$(git commit-tree "$(git write-tree)" -m "Private Android preview for $GITHUB_SHA")
+          git push origin "$rev:refs/heads/private-screens/$GITHUB_RUN_NUMBER"
