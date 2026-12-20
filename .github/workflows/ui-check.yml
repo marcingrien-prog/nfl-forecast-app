@@ -25,8 +25,20 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo setfacl -m u:"$USER":rw /dev/kvm || sudo chown "$USER" /dev/kvm
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" > "$RUNNER_TEMP/sdk.log"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n nfl -k "system-images;android-34;google_apis;x86_64" --force
+          if [ ! -f "$ANDROID_AVD_HOME/nfl.ini" ]; then
+            dir=$(find "$HOME" -type d -name nfl.avd -print -quit)
+            test -n "$dir"
+            printf 'path=%s\ntarget=android-34\n' "$dir" > "$ANDROID_AVD_HOME/nfl.ini"
+          fi
+          emulator -list-avds
           emulator -avd nfl -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          sleep 5
+          kill -0 "$pid" || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
           trap 'adb emu kill || true' EXIT
           timeout 160 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
           adb shell wm size 720x1600
