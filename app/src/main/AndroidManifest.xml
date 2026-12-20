@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:allowBackup="false" android:icon="@drawable/app_icon" android:label="NFL Prognozy" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:allowBackup="false" android:icon="@mipmap/nfl_gpt" android:roundIcon="@mipmap/nfl_gpt" android:label="NFL · ChatGPT" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -11,4 +11,3 @@
         <activity android:name=".GameDetailActivity" android:exported="false" />
     </application>
 </manifest>
-

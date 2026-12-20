@@ -31,7 +31,7 @@ final class ForecastLog {
                 if (!r.available) continue;
                 SevenPick pick=SevenPick.of(g);
                 JSONObject row=new JSONObject().put("observed",now.toString()).put("kickoff",start.toString())
-                        .put("prob_home",g.getDouble("prob_home")).put("rank",Reliability.rank(g,games))
+                        .put("prob_home",g.getDouble("prob_home")).put("adjusted_home",RosterOdds.probability(g)).put("rank",Reliability.rank(g,games))
                         .put("featured",r.featured).put("pick",pick.winner).put("voted",pick.voted)
                         .put("snapshot",feed.optString("source_retrieved_utc"));
                 // Frozen 2026 coefficient fitted on 2016–25, v52. Never exposed as live odds.

@@ -80,7 +80,7 @@ final class MatchSchedule {
         tools.addView(Ui.text(a, shown.size() + " z " + upcoming.size(), 13, Ui.MUTED, false));
         content.addView(tools);
         if (ranking) {
-            content.addView(Ui.text(a, "Kolejność według szans faworyta w modelu bazowym. Miejsca obejmują wszystkie nadchodzące mecze z prognozą.", 13, Ui.MUTED, false));
+            content.addView(Ui.text(a, "Kolejność według szans faworyta po uwzględnieniu składu. Miejsca obejmują wszystkie nadchodzące mecze z prognozą.", 13, Ui.MUTED, false));
             Ui.gap(content, a, 10);
         }
         if (!warning.isEmpty()) {
@@ -111,7 +111,7 @@ final class MatchSchedule {
         Reliability r = Reliability.of(game);
         SevenPick pick = SevenPick.of(game);
         String away = game.optString("away_team"), home = game.optString("home_team");
-        double p = game.optDouble("prob_home");
+        double p = RosterOdds.probability(game);
         LinearLayout box = Ui.column(a);
         int pad = Ui.dp(a, 14);
         box.setPadding(pad, pad, pad, pad);
@@ -131,13 +131,13 @@ final class MatchSchedule {
         Ui.gap(box, a, 8);
         RosterStatus status=RosterStatus.of(game);
         if(status.attention() || status.stale){
-            TextView badge=Ui.text(a,status.attention()?status.label:"Odśwież dane o składzie",14,AMBER,true);
+            TextView badge=Ui.text(a,status.attention()?new RosterOdds(game,java.time.Instant.now()).badge:"Odśwież dane o składzie",14,AMBER,true);
             badge.setBackground(Ui.background(0xFF3B3025,10,a));
             badge.setPadding(Ui.dp(a,10),Ui.dp(a,6),Ui.dp(a,10),Ui.dp(a,6));
             box.addView(badge);
             Ui.gap(box,a,6);
         }
-        if (pick.voted) box.addView(Ui.text(a, "Szanse modelu bazowego", 13, Ui.MUTED, false));
+        if (pick.voted) box.addView(Ui.text(a, "Szanse zwycięstwa", 13, Ui.MUTED, false));
         team(a, box, away, r.available ? 1 - p : Double.NaN);
         team(a, box, home, r.available ? p : Double.NaN);
         if (r.available && r.chance > .5) {

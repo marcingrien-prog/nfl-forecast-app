@@ -59,7 +59,7 @@ public class GameDetailActivity extends Activity {
     private void render() {
         String away = game.optString("away_team");
         String home = game.optString("home_team");
-        double pHome = game.optDouble("prob_home");
+        double pHome = RosterOdds.probability(game);
         double pAway = 1 - pHome;
         double awayPoints = game.optDouble("away_points");
         double homePoints = game.optDouble("home_points");
@@ -116,7 +116,7 @@ public class GameDetailActivity extends Activity {
             return;
         }
 
-        TextView caption = Ui.text(this, "SZANSE WEDŁUG MODELU", 13, Ui.MUTED, true);
+        TextView caption = Ui.text(this, pHome!=game.optDouble("prob_home")?"SZANSE PO KOREKCIE SKŁADU":"SZANSE WEDŁUG MODELU", 13, Ui.MUTED, true);
         caption.setGravity(Gravity.CENTER);
         content.addView(caption);
         Ui.gap(content, this, 4);
@@ -188,7 +188,7 @@ public class GameDetailActivity extends Activity {
         String reason = analysis == null ? "" : optionalText(analysis, "model_reason");
         if (!reason.isEmpty()) {
             Ui.gap(content, this, 14);
-            TextView reasonView = Ui.text(this, reason, 15, Ui.WHITE, false);
+            TextView reasonView = Ui.text(this, (pHome!=game.optDouble("prob_home")?"Przed korektą składu • ":"")+reason, 15, Ui.WHITE, false);
             reasonView.setLineSpacing(Ui.dp(this, 2), 1f);
             content.addView(reasonView);
         }
@@ -282,7 +282,9 @@ public class GameDetailActivity extends Activity {
         int pad=Ui.dp(this,12);
         panel.setPadding(pad,pad,pad,pad);
         panel.setBackground(Ui.background(status.attention()?0xFF3B3025:Ui.BG,12,this));
-        panel.addView(Ui.text(this,status.label,16,status.attention()?amber:Ui.CYAN,true));
+        RosterOdds odds=new RosterOdds(game,java.time.Instant.now());
+        panel.addView(Ui.text(this,status.attention()?odds.badge:status.label,16,status.attention()?amber:Ui.CYAN,true));
+        if(status.attention())panel.addView(Ui.text(this,odds.details,15,Ui.WHITE,true));
         for(String reason:status.warnings){
             Ui.gap(panel,this,5);
             panel.addView(Ui.text(this,reason,15,Ui.WHITE,false));
@@ -311,7 +313,7 @@ public class GameDetailActivity extends Activity {
                     status.partial?"Niepełne dane o składzie.":"Brak potwierdzonej listy nieaktywnych NFL.";
             panel.addView(Ui.text(this,hint,13,status.stale?amber:Ui.MUTED,false));
         }
-        if(status.attention())panel.addView(Ui.text(this,"Typ i procenty pozostają bez zmian.",13,Ui.MUTED,false));
+
         parent.addView(panel);
     }
 

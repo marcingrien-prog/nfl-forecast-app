@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
         MatchDesign.screenPadding(this, root, 14, 10, 8);
         LinearLayout header = Ui.row(this);
         ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.app_icon);
+        mark.setImageResource(R.drawable.nfl_gpt_header);
         LinearLayout.LayoutParams markSize = new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32));
         markSize.rightMargin = Ui.dp(this, 8);
         header.addView(mark, markSize);
@@ -269,7 +269,9 @@ public class MainActivity extends Activity {
         infoLine("Ostatnia migawka", forecast == null ? "Brak" : snapshotDate(forecast.optString("source_retrieved_utc")));
         infoLine("Źródło danych", "nflverse, licencja CC BY 4.0");
         infoLine("Logotypy drużyn", "Pobierane z ESPN CDN i zapisywane lokalnie po pierwszym otwarciu");
-        infoLine("Szanse i typy", "Elo i model sytuacyjny wyznaczają szanse. Poniżej 65% o typie w sezonie zasadniczym decyduje większość z siedmiu głosów SPLOT, jeśli dostępny jest pełny zestaw. Głosowanie nie zmienia procentów. Punkty prognozuje model Ridge.");
+        infoLine("NFL Prognozy", "Prywatna aplikacja przygotowana z pomocą ChatGPT.");
+        infoLine("Wpływ składu", "Od 5. kolejki REG aktualny raport obu stron może przesunąć szanse do 5 pkt proc. Liczy się brak rozgrywającego z największą liczbą akcji w poprzednim meczu, dwóch regularnych graczy linii ofensywnej lub dwóch obrońców. Po każdej stronie uwzględniamy największy wpływ. Sama zmiana na liście QB nie wystarcza. Raport wygasa po 24 godzinach.");
+        infoLine("Szanse i typy", "Procenty uwzględniają Elo, model sytuacyjny i dostępną korektę składu. Poniżej 65% o typie w sezonie zasadniczym decyduje większość z siedmiu głosów SPLOT, jeśli dostępny jest pełny zestaw. Głosowanie nie zmienia procentów. Punkty prognozuje model Ridge.");
         infoLine("Skuteczność", "Zakładka Skuteczność rozlicza prognozy zapisane przez oficjalne źródło przed meczem. Dane historyczne w analizie meczu pochodzą z symulacji i są liczone osobno.");
         infoLine("Alerty składu", "Sprawdzamy zmianę QB, zapowiedzi klubów oraz brak co najmniej dwóch regularnych zawodników obrony lub linii ofensywnej. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach. Źródła to nflverse, NFL i wybrane komunikaty klubów. Brak alertu nie potwierdza pełnego składu.");
         infoLine("Historia prywatna", "Pierwszą prognozę pobraną z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 równolegle sprawdzamy korektę ryzyka bez zmiany widocznych szans.");

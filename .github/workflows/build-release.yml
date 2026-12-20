@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/version-0.5.0']
+    paths: ['.github/version-0.6.0']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         env:
           NFL_SIGNING_PASSWORD: ${{ secrets.NFL_SIGNING_PASSWORD }}
           NFL_VERSION_CODE: ${{ github.run_number }}
-          NFL_VERSION_NAME: 0.5.0
+          NFL_VERSION_NAME: 0.6.0
         run: gradle --no-daemon assembleRelease
       - name: Verify release signature
         run: |

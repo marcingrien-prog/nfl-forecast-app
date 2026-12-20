@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+<group android:translateY="2.5">
+    <group android:pivotX="54" android:pivotY="43" android:rotation="-18">
+        <path android:fillColor="#E86627" android:pathData="M26,43 C26,38 38,26 54,26 C70,26 82,38 82,43 C82,48 70,60 54,60 C38,60 26,48 26,43 Z" />
+        <path android:fillColor="#FF9D44" android:pathData="M28,42 C42,24 66,24 80,42 C65,33 43,33 28,42 Z" />
+        <path android:fillColor="#AB381A" android:pathData="M27,44 C46,56 67,50 81,41 C82,47 69,60 54,60 C38,60 26,48 27,44 Z" />
+        <path android:fillColor="#FFF9E8" android:pathData="M36,33 L40.5,30.5 C36.8,39 36.8,47 40.5,55.5 L36,53 C32,46 32,40 36,33 Z M72,33 L67.5,30.5 C71.2,39 71.2,47 67.5,55.5 L72,53 C76,46 76,40 72,33 Z" />
+        <path android:fillColor="#00000000" android:pathData="M26,43 C26,38 38,26 54,26 C70,26 82,38 82,43 C82,48 70,60 54,60 C38,60 26,48 26,43 Z" android:strokeColor="#FFF9E8" android:strokeWidth="2.2" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:fillColor="#00000000" android:pathData="M41,43 L67,43" android:strokeColor="#902D13" android:strokeWidth="5" android:strokeLineJoin="round" android:strokeLineCap="round" />
+        <path android:fillColor="#00000000" android:pathData="M41,42 L67,42 M45,38 L45,46 M51,37.5 L51,46.5 M57,37.5 L57,46.5 M63,38 L63,46" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    </group>
+    <path android:fillColor="#47EDBC" android:pathData="M36,55 L72,55 C75,55 77,57 77,60 L77,70 C77,73 75,75 72,75 L48,75 L40,80 L40,75 L36,75 C33,75 31,73 31,70 L31,60 C31,57 33,55 36,55 Z" android:strokeColor="#08192D" android:strokeWidth="2.4" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path android:fillColor="#08192D" android:pathData="M47,63 L43.4,63 C43.4,60.9 39,60.5 39,63 L39,67 C39,69.3 43.5,69.3 43.5,67.1 L40.8,67.1 L40.8,64.4 L47,64.4 L47,70 C44,73 35.4,73 35.4,67.5 L35.4,62.5 C35.4,56.6 47,56.6 47,62.5 Z M49,58.4 L55.5,58.4 C61.8,58.4 61.8,67.8 55.5,67.8 L52.7,67.8 L52.7,71.6 L49,71.6 Z M52.7,61.5 L52.7,64.7 L55,64.7 C57.3,64.7 57.3,61.5 55,61.5 Z M61,58.4 L72.6,58.4 L72.6,61.8 L68.6,61.8 L68.6,71.6 L65,71.6 L65,61.8 L61,61.8 Z" />
+</group>
+</vector>

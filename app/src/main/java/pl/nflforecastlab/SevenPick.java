@@ -15,7 +15,7 @@ final class SevenPick {
         String home = game == null ? "" : game.optString("home_team");
         String away = game == null ? "" : game.optString("away_team");
         boolean valid = r.available && home.matches("[A-Z]{2,3}") && away.matches("[A-Z]{2,3}") && !home.equals(away);
-        String favorite = !valid || r.chance == .5 ? "" : game.optDouble("prob_home") > .5 ? home : away;
+        String favorite = !valid || r.chance == .5 ? "" : RosterOdds.probability(game) > .5 ? home : away;
         int week = valid ? game.optInt("week") : 0;
         int season = valid ? game.optInt("season") : 0;
         boolean eligible = valid && r.chance < .65 && season >= 2005 && week > 0
