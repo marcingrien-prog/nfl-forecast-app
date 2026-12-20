@@ -24,6 +24,7 @@ final class Blitz {
     static TextView title(Context c,String s,int size,int color){
         TextView t=Ui.text(c,s.toUpperCase(MatchDesign.PL),size,color,false);
         t.setTypeface(face(c,"bungee"));
+        t.setIncludeFontPadding(false);
         t.getPaint().setTextSkewX(-.14f);
         t.setGravity(Gravity.CENTER);
         t.setPadding(Ui.dp(c,3),0,Ui.dp(c,4),0);
@@ -233,9 +234,11 @@ final class Blitz {
         int margin=Ui.dp(a,25);
         field.setPadding(margin,margin,margin,margin);
         LinearLayout board=Ui.column(a);
-        board.setBackground(Ui.outline(0xf5040b13,0xffac9461,a));
+        GradientDrawable panel=Ui.background(0xf5040b13,7,a);
+        panel.setStroke(Ui.dp(a,1),0xffbd9d59);
+        board.setBackground(panel);
         board.setPadding(6,Ui.dp(a,8),6,Ui.dp(a,5));
-        board.addView(title(a,"Prognoza punktów",14,Ui.WHITE));
+        board.addView(title(a,"Prognoza punktów",15,Ui.WHITE));
         Ui.gap(board,a,5);Ui.divider(board,a);Ui.gap(board,a,5);
         LinearLayout row=Ui.row(a);
         for(String key:new String[]{"away_team","home_team"}){
@@ -245,8 +248,16 @@ final class Blitz {
         }
         board.addView(row);
         TextView score=title(a,Math.round(x)+"  –  "+Math.round(y),40,GOLD);
+        int dot=Math.max(3,Ui.dp(a,2.4f));
+        Bitmap tile=Bitmap.createBitmap(dot,dot,Bitmap.Config.ARGB_8888);
+        Canvas lamps=new Canvas(tile);
+        lamps.drawColor(0xff9a540f);
+        Paint bulb=new Paint(Paint.ANTI_ALIAS_FLAG);
+        bulb.setColor(0xffffdf7b);
+        lamps.drawCircle(dot*.5f,dot*.5f,dot*.43f,bulb);
+        score.getPaint().setShader(new BitmapShader(tile,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT));
         score.setShadowLayer(7,0,0,0xafff9000);
-        board.addView(fit(score,16,41,0),new LinearLayout.LayoutParams(-1,Ui.dp(a,56)));
+        board.addView(fit(score,16,45,0),new LinearLayout.LayoutParams(-1,Ui.dp(a,65)));
         field.addView(board);box.addView(field);
     }
     static void votes(Activity a,LinearLayout box,JSONObject game,SevenPick pick){
@@ -269,4 +280,3 @@ final class Blitz {
         center(a,box,"Głosy wybierają typ i nie zmieniają procentów.",Ui.MUTED);
     }
 }
-

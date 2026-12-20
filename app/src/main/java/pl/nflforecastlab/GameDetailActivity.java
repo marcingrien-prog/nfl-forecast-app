@@ -74,7 +74,7 @@ public class GameDetailActivity extends Activity {
         Blitz.teams(this,content,game,true);
         Ui.gap(content,this,8);
         if(rating.available){
-            String lead=pHome==.5?"Równe szanse":"Przewaga "+MatchDesign.teamName(pHome>.5?home:away)+"  "+String.format(MatchDesign.PL,"%.1f pkt proc.",100*Math.abs(2*pHome-1));
+            String lead=pHome==.5?"Równe szanse":"Przewaga "+MatchDesign.teamName(pHome>.5?home:away)+"  "+String.format(MatchDesign.PL,"%.1f pkt proc.",Math.abs(Math.round(pHome*1000)-Math.round((1-pHome)*1000))/10.0);
             Blitz.center(this,content,lead,Blitz.GOLD);
             if(pick.changed||pick.missing)Blitz.center(this,content,pick.explanation,Ui.WHITE);
             if(rating.lastWeek)Blitz.center(this,content,rating.warning,Blitz.GOLD);
