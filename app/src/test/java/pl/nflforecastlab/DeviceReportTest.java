@@ -79,4 +79,49 @@ public class DeviceReportTest {
         assertTrue(Double.isNaN(ScoreTrial.estimate(g.put("season",2027))));
         assertTrue(Double.isNaN(ScoreTrial.estimate(g.put("season",2026).put("game_type","WC"))));
     }
+
+    private JSONObject waiting() throws Exception {
+        JSONObject g = row().put("status","pending").put("prob_home",.6).put("home_points",22).put("away_points",18)
+            .put("recorded_utc","2026-12-19T10:00:00Z");
+        g.remove("away_score");g.remove("home_score");
+        g.put("components",new JSONObject().put("elo",new JSONObject().put("prob_home",.4))
+            .put("situational",new JSONObject().put("prob_home",.6)));
+        JSONObject s = new JSONObject().put("games",1).put("completed",0).put("pending",1)
+            .put("component_comparison",new JSONObject());
+        return new JSONObject().put("games",new JSONArray().put(g)).put("summary",s)
+            .put("seasons",new JSONObject().put("2026",new JSONObject(s.toString())));
+    }
+    private JSONObject result() throws Exception {
+        return row().put("home_score","17").put("away_score","21").put("gameday","2026-12-21")
+            .put("kickoff_utc","2026-12-22T01:15:00Z");
+    }
+    @Test public void supplementsPendingOnce() throws Exception {
+        JSONObject f=waiting();
+        JSONArray results=new JSONArray().put(result());
+        JSONObject combined=RecentSettlement.merge(f,results,NOW);
+        assertEquals(1,f.getJSONObject("summary").getInt("pending"));
+        assertTrue(combined.getBoolean("supplemented"));
+        JSONObject stats=combined.getJSONObject("summary");
+        assertEquals(1,stats.getInt("miss"));
+        assertEquals(0,stats.getInt("pending"));
+        assertEquals(.36,stats.getDouble("brier"),1e-10);
+        assertEquals(4,stats.getDouble("point_mae"),0);
+        assertEquals(1,stats.getJSONObject("component_comparison").getInt("elo_disagreement_hits"));
+        JSONObject second=RecentSettlement.merge(combined,results,NOW);
+        assertEquals(1,second.getJSONObject("summary").getInt("completed"));
+        assertEquals(1,second.getJSONObject("seasons").getJSONObject("2026").getInt("miss"));
+        assertEquals(1,report(combined.getJSONArray("games").getJSONObject(0),log()).getJSONObject("summary").getInt("hit"));
+    }
+    @Test public void ignoresUnreliableDataAndAccountsForTies() throws Exception {
+        JSONObject f=waiting();
+        assertSame(f,RecentSettlement.merge(f,new JSONArray().put(result().put("home_team","CLE")),NOW));
+        assertSame(f,RecentSettlement.merge(f,new JSONArray().put(result().put("gameday","2026-12-20")),NOW));
+        assertSame(f,RecentSettlement.merge(f,new JSONArray().put(result()).put(result()),NOW));
+        assertSame(f,RecentSettlement.merge(f,new JSONArray().put(result()),NOW.minusSeconds(36000)));
+        assertSame(f,RecentSettlement.merge(f,new JSONArray().put(result().put("home_score","")),NOW));
+        JSONObject stats=RecentSettlement.merge(f,new JSONArray().put(result().put("home_score","21")),NOW)
+                .getJSONObject("summary");
+        assertEquals(1,stats.getInt("tie"));assertFalse(stats.has("accuracy"));
+        assertEquals(.01,stats.getDouble("brier"),1e-10);
+    }
 }

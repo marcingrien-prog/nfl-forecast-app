@@ -107,8 +107,8 @@ final class PerformancePanel {
         }
         Ui.gap(card, ctx, 12);
         int withoutPick = selected.optInt("tie") + selected.optInt("no_pick");
-        String sample = completed + " zakończonych • " + selected.optInt("pending") + " oczekujących";
-        if (withoutPick > 0) sample += " • " + withoutPick + " bez oceny typu";
+        String sample = "Zakończone  " + completed + "    •    Oczekują  " + selected.optInt("pending");
+        if (withoutPick > 0) sample += "    •    Bez oceny  " + withoutPick;
         card.addView(Ui.text(ctx, sample, 13, Ui.MUTED, false));
         if (source!=2 && selected.optInt("strong")>0) {
             Ui.gap(card,ctx,8);
@@ -147,7 +147,7 @@ final class PerformancePanel {
         }
         Ui.gap(content, ctx, 18);
         String checked = report.optString("checked_utc", "");
-        if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Rozliczenie z " + MainActivity.snapshotDate(checked),
+        if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Raport z " + MainActivity.snapshotDate(checked) + (report.optBoolean("supplemented") ? "  ·  uzupełniony o wyniki" : ""),
                 12, Ui.MUTED, false));
         Ui.gap(content, ctx, 12);
         if (selected.optInt("games") == 0) {

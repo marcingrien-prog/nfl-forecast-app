@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
         else content.addView(header);
         if (selectedTab == 0) renderForecasts();
         else if (selectedTab == 1) renderResults();
-        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, performance, this::render);
+        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, RecentSettlement.merge(performance, recentGames, Instant.now()), this::render);
         else renderInformation();
         if (!loading) {
             status.setText(syncNote + updateTimes());
@@ -299,7 +299,7 @@ public class MainActivity extends Activity {
         }
         String previousDay = null;
         LinearLayout item = null;
-        for (int i = 0; i < recentGames.length(); i++) {
+        for (int i = 0; i < Math.min(12, recentGames.length()); i++) {
             JSONObject row = recentGames.optJSONObject(i);
             if (row == null) continue;
             String day = row.optString("gameday");
@@ -562,11 +562,17 @@ public class MainActivity extends Activity {
             if (season != latestSeason) continue;
             JSONObject item = new JSONObject();
             for (String column : columns) item.put(column, row.get(index.get(column)));
+            if (index.containsKey("gametime")) {
+                try {
+                    java.time.LocalDateTime eastern=java.time.LocalDateTime.parse(item.getString("gameday")+"T"+row.get(index.get("gametime")));
+                    item.put("kickoff_utc",eastern.atZone(ZoneId.of("America/New_York")).toInstant().toString());
+                } catch (Exception unknownTime) { /* Keep the score, skip automatic pairing. */ }
+            }
             rows.add(item);
         }
         Collections.sort(rows, (a, b) -> b.optString("gameday").compareTo(a.optString("gameday")));
         JSONArray recent = new JSONArray();
-        for (int i = 0; i < Math.min(12, rows.size()); i++) recent.put(rows.get(i));
+        for (int i = 0; i < Math.min(32, rows.size()); i++) recent.put(rows.get(i));
         return recent;
     }
 

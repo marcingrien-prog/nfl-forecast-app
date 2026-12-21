@@ -68,7 +68,7 @@ final class DeviceReport {
         if (games.length() == 0) return null;
         try {
             return new JSONObject().put("games",games).put("summary",total).put("seasons",seasons)
-                    .put("checked_utc",feed.optString("checked_utc"));
+                    .put("checked_utc",feed.optString("checked_utc")).put("supplemented",feed.optBoolean("supplemented"));
         } catch (Exception invalid) { return null; }
     }
 
