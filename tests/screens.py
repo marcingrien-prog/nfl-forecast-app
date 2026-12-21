@@ -29,15 +29,16 @@ def findgame(nodes,team):
             return True
     return False
 nodes=capture('list')
+assert any('Prognozy ·' in n['text'] and 'Ostatnia kontrola składów ·' in n['text'] for n in nodes), 'missing update times'
 for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Informacje','info'),('Mecze','schedule')]:
     assert tap(nodes,lambda n:n['content-desc']==label),label
     nodes=capture(name)
 for i in range(5):
-    if findgame(nodes,'JAGUARS'):break
+    if any(findgame(nodes,team) for team in ('PATRIOTS','CHIEFS','JAGUARS')):break
     swipe()
     nodes=capture('next'+str(i))
 else:
-    raise RuntimeError('No Jaguars match')
+    raise RuntimeError('No test match')
 time.sleep(1)
 details=capture('game')
 swipe()
