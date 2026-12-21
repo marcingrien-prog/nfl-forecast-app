@@ -93,6 +93,44 @@ public class MainActivity extends Activity {
     private final java.util.Set<String> expandedTopics = new java.util.HashSet<>();
     private String syncNote = "";
     private boolean loading = false;
+    private long lastAttempt;
+    private final android.os.Handler syncHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable checkSync = new Runnable() {
+        @Override public void run() {
+            if (android.os.SystemClock.elapsedRealtime() - lastAttempt >= 30 * 60_000L
+                    && !syncNote.equals("Z pliku · ")) refreshOnline();
+            syncHandler.postDelayed(this, 60_000L);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        syncHandler.post(checkSync);
+    }
+
+    @Override protected void onPause() {
+        syncHandler.removeCallbacks(checkSync);
+        super.onPause();
+    }
+
+    private String updateTimes() {
+        if (forecast == null) return "Brak prognoz";
+        String source = forecast.optString("source_retrieved_utc");
+        Instant calculated = RosterStatus.parse(source);
+        Instant latest = null;
+        JSONArray games = forecast.optJSONArray("games");
+        for (int i = 0; games != null && i < games.length(); i++) {
+            JSONObject game = games.optJSONObject(i);
+            JSONObject report = game == null ? null : game.optJSONObject("availability_v1");
+            if (report == null) continue;
+            Instant checked = RosterStatus.parse(report.optString("checked"));
+            if (checked != null && (latest == null || checked.isAfter(latest))) latest = checked;
+        }
+        boolean stale = calculated == null || calculated.isBefore(Instant.now().minusSeconds(36 * 3600));
+        return "Prognozy · " + (calculated == null ? "brak daty" : snapshotDate(source))
+                + (stale ? " · nieaktualne" : "")
+                + "\nOstatnia kontrola składów · " + (latest == null ? "brak danych" : snapshotDate(latest.toString()));
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -175,9 +213,7 @@ public class MainActivity extends Activity {
         else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, performance, this::render);
         else renderInformation();
         if (!loading) {
-            String stamp = forecast == null ? "Brak prognoz" :
-                    "Prognozy z " + snapshotDate(forecast.optString("source_retrieved_utc"));
-            status.setText(syncNote + stamp);
+            status.setText(syncNote + updateTimes());
         }
     }
 
@@ -385,12 +421,14 @@ public class MainActivity extends Activity {
     private void refreshOnline() {
         refreshPerformance();
         if (loading) return;
+        lastAttempt = android.os.SystemClock.elapsedRealtime();
         loading = true;
         status.setText("Odświeżanie…");
         final String endpoint = getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED);
         new Thread(() -> {
             boolean forecastOk = false;
             boolean resultsOk = false;
+            boolean reportsOk = true;
             try {
                 if (!endpoint.startsWith("https://")) throw new Exception("Adres prognoz musi używać HTTPS");
                 String json = download(endpoint);
@@ -402,6 +440,7 @@ public class MainActivity extends Activity {
                         reports=new JSONObject(download(AVAILABILITY));
                         getPreferences(MODE_PRIVATE).edit().putString("last_reports",reports.toString()).apply();
                     } catch(Exception unavailable){
+                        reportsOk = false;
                         try { reports=new JSONObject(getPreferences(MODE_PRIVATE).getString("last_reports","{}")); }
                         catch(Exception ignored){}
                     }
@@ -424,11 +463,11 @@ public class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
                 runOnUiThread(() -> { recentGames = nextResults; render(); });
             } catch (Exception ignored) { }
-            final boolean allOk = forecastOk && resultsOk;
+            final boolean allOk = forecastOk && resultsOk && reportsOk;
             final boolean anyOk = forecastOk || resultsOk;
             runOnUiThread(() -> {
                 loading = false;
-                syncNote = allOk ? "" : anyOk ? "Część danych z pamięci · " : "Offline · ";
+                syncNote = allOk ? "" : anyOk ? "Część danych z pamięci\n" : "Offline\n";
                 render();
             });
         }).start();
@@ -468,6 +507,7 @@ public class MainActivity extends Activity {
 
     private String download(String address) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
+        conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
         conn.setRequestProperty("User-Agent", "NFLForecastLab/0.5");
