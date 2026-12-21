@@ -33,6 +33,15 @@ assert any('Prognozy ·' in n['text'] and 'Ostatnia kontrola składów ·' in n[
 for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Informacje','info'),('Mecze','schedule')]:
     assert tap(nodes,lambda n:n['content-desc']==label),label
     nodes=capture(name)
+    if name=='performance':
+        seen=set()
+        for step in range(4):
+            seen.update(n['text'] for n in nodes)
+            if {'✓ Trafiony', '✕ Nietrafiony'} <= seen:
+                break
+            swipe()
+            nodes=capture('outcomes'+str(step))
+        assert {'✓ Trafiony', '✕ Nietrafiony'} <= seen, 'expected settled picks'
 for i in range(5):
     if any(findgame(nodes,team) for team in ('PATRIOTS','CHIEFS','JAGUARS')):break
     swipe()
