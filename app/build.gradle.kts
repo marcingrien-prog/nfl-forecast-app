@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NFL_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.9.3"
+        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.9.4"
     }
 
     val keystorePath = System.getenv("NFL_RELEASE_KEYSTORE")
@@ -49,3 +49,8 @@ val decodeBlitz by tasks.registering {
 }
 android.sourceSets.getByName("main").assets.srcDir(blitzDir)
 tasks.named("preBuild").configure { dependsOn(decodeBlitz) }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

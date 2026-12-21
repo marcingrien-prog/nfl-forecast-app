@@ -20,17 +20,54 @@ final class PerformancePanel {
     private static final String MISS_LABEL = "✕ Nietrafiony";
     private static final int PAGE_SIZE = 24;
     private String season;
+    private int source = -1;
     private int limit = PAGE_SIZE;
 
     void render(Context ctx, LinearLayout content, JSONObject report, Runnable redraw) {
         content.addView(Ui.text(ctx, "Skuteczność prognoz", 28, Ui.WHITE, true));
         Ui.gap(content, ctx, 8);
-        content.addView(Ui.text(ctx, "Prognozy bazowe sprzed meczu, bez SPLOT i korekt składu.", 13, Ui.MUTED, false));
-        Ui.gap(content, ctx, 16);
         if (report == null) {
             content.addView(Ui.text(ctx, "Raport pojawi się po synchronizacji.", 15, Ui.MUTED, false));
             return;
         }
+        java.util.Map<String,?> log = ctx.getSharedPreferences("private_predictions_v1", Context.MODE_PRIVATE).getAll();
+        java.time.Instant now = java.time.Instant.now();
+        JSONObject first = DeviceReport.build(report, log, "", now);
+        JSONObject last = DeviceReport.build(report, log, DeviceReport.LAST, now);
+        JSONObject[] optionsData = {last, first, report};
+        if (source < 0 || optionsData[source] == null) {
+            source = settled(last) ? 0 : settled(first) ? 1 : 2;
+            season = null;
+        }
+        if (first != null || last != null) {
+            LinearLayout menu=Ui.row(ctx);
+            menu.setBackground(Ui.background(Ui.PANEL,14,ctx));
+            String[] labels={"Ostatni typ","Pierwszy typ","Baza"};
+            for (int i=0;i<3;i++) {
+                if(optionsData[i]==null)continue;
+                final int choice=i;
+                TextView button=action(ctx,labels[i]);
+                button.setGravity(Gravity.CENTER);
+                button.setSelected(source==i);
+                button.setTextColor(source==i ? Ui.BG : Ui.WHITE);
+                if (source==i) button.setBackground(Ui.background(Ui.MINT,14,ctx));
+                button.setOnClickListener(v -> {
+                    source=choice;
+                    season=null;
+                    limit=PAGE_SIZE;
+                    redraw.run();
+                });
+                menu.addView(button,new LinearLayout.LayoutParams(0,-2,i==2?.7f:1f));
+            }
+            content.addView(menu);
+            Ui.gap(content,ctx,8);
+        }
+        report = optionsData[source];
+        String hint = source==2 ? "Model bazowy przed kolejką, bez SPLOT i korekt składu."
+                : (source==0 ? "Ostatni" : "Pierwszy") + " zapis na tym telefonie przed meczem. Uwzględnia skład i SPLOT, gdy były dostępne.";
+        if(first==null && last==null)hint+=" Typy telefonu pojawią się po zapisaniu prognoz przed meczem i powiązaniu ich z raportem.";
+        content.addView(Ui.text(ctx,hint,13,Ui.MUTED,false));
+        Ui.gap(content,ctx,12);
         JSONObject seasons = report.optJSONObject("seasons");
         JSONObject summary = report.optJSONObject("summary");
         JSONArray games = report.optJSONArray("games");
@@ -73,16 +110,38 @@ final class PerformancePanel {
         String sample = completed + " zakończonych • " + selected.optInt("pending") + " oczekujących";
         if (withoutPick > 0) sample += " • " + withoutPick + " bez oceny typu";
         card.addView(Ui.text(ctx, sample, 13, Ui.MUTED, false));
+        if (source!=2 && selected.optInt("strong")>0) {
+            Ui.gap(card,ctx,8);
+            int strong=selected.optInt("strong");
+            card.addView(Ui.text(ctx,"Szanse od 65%   ·   "+(strong-selected.optInt("strong_miss"))+" z "+strong+" trafień",14,Ui.WHITE,true));
+        }
         content.addView(card);
         if (completed > 0) {
             LinearLayout extra=Ui.column(ctx);
             Ui.gap(extra, ctx, 6);
+            int count=selected.optInt("paired");
+            if (source!=2 && count>0) {
+                int fixed=selected.optInt("fixed"), lost=selected.optInt("lost");
+                int before=selected.optInt("base_hits");
+                extra.addView(Ui.text(ctx,"Te same mecze  ·  "+count,15,Ui.WHITE,true));
+                extra.addView(Ui.text(ctx,"Baza "+before+" trafień    →    Telefon "+(before+fixed-lost),14,Ui.WHITE,false));
+                extra.addView(Ui.text(ctx,"Zmiany typu   +"+fixed+" poprawionych    −"+lost+" utraconych",14,Ui.MINT,true));
+                Ui.gap(extra,ctx,6);
+            }
             double mae = selected.optDouble("point_mae");
             double brier = selected.optDouble("brier");
             if (Double.isFinite(mae)) extra.addView(Ui.text(ctx,
                     String.format(PL, "Średni błąd punktów: %.1f pkt na drużynę", mae), 14, Ui.WHITE, false));
             if (Double.isFinite(brier)) extra.addView(Ui.text(ctx,
-                    String.format(PL, "Brier: %.3f • niższy oznacza lepszą ocenę szans", brier), 13, Ui.MUTED, false));
+                    String.format(PL, source==2 ? "Brier %.3f · z remisami" : "Brier %.3f · szanse po składzie, bez remisów", brier), 13, Ui.MUTED, false));
+            int trials=selected.optInt("tested");
+            if (source!=2 && trials>0) {
+                Ui.gap(extra,ctx,8);
+                extra.addView(Ui.text(ctx,"Test punktowy poniżej 65%  ·  "+trials+" meczów",14,Ui.WHITE,true));
+                extra.addView(Ui.text(ctx,String.format(PL,"Brier bazy %.4f  ·  test %.4f",
+                        selected.optDouble("loss_base")/trials,selected.optDouble("loss_trial")/trials),13,Ui.MUTED,false));
+                extra.addView(Ui.text(ctx,"Niższy wynik jest lepszy. Test nie zmienia typów.",13,Ui.MUTED,false));
+            }
             addComponentSummary(ctx, extra, selected.optJSONObject("component_comparison"));
             if(extra.getChildCount()>1) fold(ctx,content,"Błędy i porównanie modeli",extra);
         }
@@ -119,6 +178,10 @@ final class PerformancePanel {
         }
     }
 
+    private static boolean settled(JSONObject report) {
+        return report != null && report.optJSONObject("summary").optInt("completed")>0;
+    }
+
     private LinearLayout gameCard(Context ctx, JSONObject game) {
         LinearLayout card = card(ctx);
         LinearLayout heading = Ui.row(ctx);
@@ -142,13 +205,25 @@ final class PerformancePanel {
         card.addView(heading);
         Ui.gap(card, ctx, 7);
         double homeProb = game.optDouble("prob_home");
-        if (Double.isFinite(homeProb)) {
+        if (game.has("phone")) {
+            String actual=game.optString("phone");
+            card.addView(Ui.text(ctx,"Typ  ·  "+actual+(game.optBoolean("voted")?"   •   SPLOT":"   •   Model"),15,Ui.WHITE,true));
+        } else if (Double.isFinite(homeProb)) {
             String side = game.optString(homeProb > 0.5 ? "home_team" : "away_team");
             String tip = homeProb == 0.5 ? "Typ: równe szanse (50%)"
                     : String.format(PL, "Typ: %s • %.1f%%", side, 100 * Math.max(homeProb, 1 - homeProb));
             card.addView(Ui.text(ctx, tip, 14, Ui.WHITE, false));
         }
         LinearLayout extra=Ui.column(ctx);
+        if (game.has("phone")) {
+            boolean host=game.optString("phone").equals(game.optString("home_team"));
+            double base=game.optDouble("base");
+            extra.addView(Ui.text(ctx,"Zapis na telefonie  ·  "+MainActivity.snapshotDate(game.optString("observed")),13,Ui.MUTED,false));
+            String odds=String.format(PL,"Szanse %s w modelu  ·  %.1f%%",game.optString("phone"),100*(host?base:1-base));
+            if(base!=homeProb) odds+=String.format(PL," → %.1f%% po składzie",100*(host?homeProb:1-homeProb));
+            extra.addView(Ui.text(ctx,odds,14,Ui.WHITE,false));
+            if (base!=.5 && host!=(base>.5)) extra.addView(Ui.text(ctx,"Bazowy typ  ·  "+game.optString(base>.5?"home_team":"away_team"),14,Ui.MUTED,false));
+        }
         double away=game.optDouble("away_points"), home=game.optDouble("home_points");
         if(Double.isFinite(away) && Double.isFinite(home))
             extra.addView(Ui.text(ctx,String.format(PL,"Prognoza punktów  %.1f – %.1f",away,home),14,Ui.WHITE,false));

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/version-0.9.3']
+    paths: ['.github/version-0.9.4']
 permissions:
   contents: read
 jobs:
@@ -34,8 +34,8 @@ jobs:
         env:
           NFL_SIGNING_PASSWORD: ${{ secrets.NFL_SIGNING_PASSWORD }}
           NFL_VERSION_CODE: ${{ github.run_number }}
-          NFL_VERSION_NAME: 0.9.3
-        run: gradle --no-daemon assembleRelease
+          NFL_VERSION_NAME: 0.9.4
+        run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
       - name: Verify release signature
         run: |
           apk="app/build/outputs/apk/release/app-release.apk"

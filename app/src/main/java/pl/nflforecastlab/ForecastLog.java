@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.time.Instant;
 import java.util.ArrayList;
 
-/** Keeps the first observed pre-kickoff snapshot on this device only. */
+/** Keeps the first and most recent successful pre-kickoff sync on this device only. */
 final class ForecastLog {
     static void capture(Context context, JSONObject feed) {
         if (feed == null) return;
@@ -23,10 +23,12 @@ final class ForecastLog {
         SharedPreferences.Editor records = store.edit();
         for (JSONObject g : games) {
             String id=g.optString("game_id");
-            if (!id.matches("[0-9]{4}_[0-9]{2}_[A-Z]{2,3}_[A-Z]{2,3}") || store.contains(id)) continue;
+            if (!id.matches("[0-9]{4}_[0-9]{2}_[A-Z]{2,3}_[A-Z]{2,3}")) continue;
             try {
                 Instant start=Instant.parse(g.getString("kickoff_utc"));
                 if (!now.isBefore(start)) continue;
+                Instant snapshot = Instant.parse(feed.getString("source_retrieved_utc"));
+                if (snapshot.isAfter(now)) continue;
                 Reliability r=Reliability.of(g);
                 if (!r.available) continue;
                 SevenPick pick=SevenPick.of(g);
@@ -39,7 +41,20 @@ final class ForecastLog {
                     double shadow=1/(1+(1-r.chance)/r.chance*Math.exp(.28081370907160585));
                     row.put("shadow_favorite",Math.min(.99,Math.max(r.chance-.10,shadow)));
                 }
-                records.putString(id,row.toString());
+                if (pick.winner.isEmpty()) continue;
+                double trial=ScoreTrial.estimate(g);
+                if (Double.isFinite(trial)) row.put("trial95",trial);
+                JSONObject roster=g.optJSONObject("availability_v1");
+                if (roster!=null) row.put("roster_checked",roster.optString("checked"));
+                if (pick.voted) row.put("ballot",g.optJSONObject("splot_seven_v1"));
+                if (!store.contains(id)) records.putString(id,row.toString());
+                String key=DeviceReport.LAST+id;
+                if (store.contains(key)) {
+                    JSONObject last=new JSONObject(store.getString(key,"{}"));
+                    if (!now.isAfter(Instant.parse(last.getString("observed")))
+                            || snapshot.isBefore(Instant.parse(last.getString("snapshot")))) continue;
+                }
+                records.putString(key,row.toString());
             } catch (Exception malformed) { /* No dated forecast, no retrospective entry. */ }
         }
         records.apply();
