@@ -34,6 +34,11 @@ for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Inform
     assert tap(nodes,lambda n:n['content-desc']==label),label
     nodes=capture(name)
     if name=='performance':
+        if any(n['text']=='Ostatni typ' for n in nodes):
+            for source,screen,description in [('Ostatni typ','last','Ostatni zapis'),('Pierwszy typ','first','Pierwszy zapis'),('Baza','base','Model bazowy')]:
+                assert tap(nodes,lambda n:n['text']==source),source
+                nodes=capture(screen)
+                assert any(description in n['text'] for n in nodes),description
         seen=set()
         for step in range(4):
             seen.update(n['text'] for n in nodes)
