@@ -133,11 +133,20 @@ final class PerformancePanel {
             if (Double.isFinite(mae)) extra.addView(Ui.text(ctx,
                     String.format(PL, "Średni błąd punktów: %.1f pkt na drużynę", mae), 14, Ui.WHITE, false));
             if (Double.isFinite(brier)) extra.addView(Ui.text(ctx,
-                    String.format(PL, source==2 ? "Brier %.3f · z remisami" : "Brier %.3f · szanse po składzie, bez remisów", brier), 13, Ui.MUTED, false));
+                    String.format(PL, source==2 ? "Brier %.3f · z remisami" : "Brier %.3f · szanse telefonu bez remisów", brier), 13, Ui.MUTED, false));
+            int pairs=selected.optInt("pairs96");
+            if (source!=2 && pairs>0) {
+                Ui.gap(extra,ctx,10);
+                extra.addView(Ui.text(ctx,"Korekta punktowa  ·  "+pairs+" spotkań",15,Ui.WHITE,true));
+                extra.addView(Ui.text(ctx,"Standard "+selected.optInt("classic_hits")+" trafień   →   Test "+selected.optInt("candidate_hits"),14,Ui.WHITE,false));
+                extra.addView(Ui.text(ctx,"Poprawione "+selected.optInt("fixed96")+"    •    Utracone "+selected.optInt("lost96"),14,Ui.MINT,true));
+                extra.addView(Ui.text(ctx,String.format(PL,"Brier %.4f  →  %.4f",
+                        selected.optDouble("b0")/pairs,selected.optDouble("b1")/pairs),13,Ui.MUTED,false));
+            }
             int trials=selected.optInt("tested");
             if (source!=2 && trials>0) {
                 Ui.gap(extra,ctx,8);
-                extra.addView(Ui.text(ctx,"Test punktowy poniżej 65%  ·  "+trials+" meczów",14,Ui.WHITE,true));
+                extra.addView(Ui.text(ctx,"Test rozkładu błędów <65%  ·  "+trials+" meczów",14,Ui.WHITE,true));
                 extra.addView(Ui.text(ctx,String.format(PL,"Brier bazy %.4f  ·  test %.4f",
                         selected.optDouble("loss_base")/trials,selected.optDouble("loss_trial")/trials),13,Ui.MUTED,false));
                 extra.addView(Ui.text(ctx,"Niższy wynik jest lepszy. Test nie zmienia typów.",13,Ui.MUTED,false));
@@ -207,7 +216,7 @@ final class PerformancePanel {
         double homeProb = game.optDouble("prob_home");
         if (game.has("phone")) {
             String actual=game.optString("phone");
-            card.addView(Ui.text(ctx,"Typ  ·  "+actual+(game.optBoolean("voted")?"   •   SPLOT":"   •   Model"),15,Ui.WHITE,true));
+            card.addView(Ui.text(ctx,"Typ  ·  "+actual+(game.optBoolean("active96")?"   •   Korekta":game.optBoolean("voted")?"   •   SPLOT":"   •   Model"),15,Ui.WHITE,true));
         } else if (Double.isFinite(homeProb)) {
             String side = game.optString(homeProb > 0.5 ? "home_team" : "away_team");
             String tip = homeProb == 0.5 ? "Typ: równe szanse (50%)"
@@ -220,8 +229,9 @@ final class PerformancePanel {
             double base=game.optDouble("base");
             extra.addView(Ui.text(ctx,"Zapis na telefonie  ·  "+MainActivity.snapshotDate(game.optString("observed")),13,Ui.MUTED,false));
             String odds=String.format(PL,"Szanse %s w modelu  ·  %.1f%%",game.optString("phone"),100*(host?base:1-base));
-            if(base!=homeProb) odds+=String.format(PL," → %.1f%% po składzie",100*(host?homeProb:1-homeProb));
+            if(base!=homeProb) odds+=String.format(PL," → %.1f%% po korektach",100*(host?homeProb:1-homeProb));
             extra.addView(Ui.text(ctx,odds,14,Ui.WHITE,false));
+            if(game.has("classic96"))extra.addView(Ui.text(ctx,"Standard  "+game.optString("classic96")+"   •   Test  "+game.optString("alternative96"),14,Ui.MUTED,false));
             if (base!=.5 && host!=(base>.5)) extra.addView(Ui.text(ctx,"Bazowy typ  ·  "+game.optString(base>.5?"home_team":"away_team"),14,Ui.MUTED,false));
         }
         double away=game.optDouble("away_points"), home=game.optDouble("home_points");

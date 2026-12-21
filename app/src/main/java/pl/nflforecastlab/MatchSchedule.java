@@ -163,6 +163,7 @@ final class MatchSchedule {
         String note = "";
         if (!r.available) note = "Brak prognozy";
         else if (pick.winner.isEmpty()) note = "Brak faworyta";
+        else if (pick.switched) note = "Typ po korekcie punktowej";
         else if (pick.changed) note = "SPLOT wybiera drużynę z niższą szansą";
         else if (pick.missing) note = "Typ modelu bez głosowania SPLOT";
         RosterStatus status = RosterStatus.of(game);

@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
             try {
                 if (g.isNull("season")) g.put("season", forecast.optInt("season"));
                 if (g.isNull("week")) g.put("week", forecast.optInt("week"));
+                g.put(PointCheck.ENABLED,getPreferences(MODE_PRIVATE).getBoolean(PointCheck.ENABLED,false));
                 JSONObject set = ballots.get(g.optString("game_id"));
                 if (set != null && !g.has("splot_seven_v1")) g.put("splot_seven_v1", set);
             } catch (org.json.JSONException ignored) { }
@@ -332,19 +333,41 @@ public class MainActivity extends Activity {
         Ui.gap(content, this, 8);
         content.addView(Ui.text(this, "Prywatna aplikacja przygotowana z pomocą ChatGPT. Bez kont, kursów i zakładów.", 14, Ui.MUTED, false));
         Ui.gap(content, this, 18);
+        boolean comparison=getPreferences(MODE_PRIVATE).getBoolean(PointCheck.ENABLED,false);
+        TextView mode=dataAction("Korekta punktowa  ·  "+(comparison?"Włączona":"Wyłączona"));
+        mode.setTextColor(comparison ? Ui.CYAN : Ui.MINT);
+        mode.setOnClickListener(v -> {
+            String message="Tryb testowy dla meczów poniżej 65% z pełnym głosowaniem SPLOT. "+
+                    "Porównuje naszą prognozę punktów z rynkową linią punktową w terminarzu nflverse. "+
+                    "Może zmienić procenty i typ. Przy braku danych pozostaje dotychczasowa prognoza.\n\n"+
+                    "W rekonstrukcji 2021–2026 uzyskał 21 dodatkowych trafień na 1562 mecze. "+
+                    "W dodatkowym teście 2020 stracił 3 na 179. "+
+                    "Obie wersje mierzymy na telefonie niezależnie od ustawienia.";
+            new android.app.AlertDialog.Builder(this).setTitle("Korekta punktowa").setMessage(message)
+                .setNegativeButton("Anuluj",null)
+                .setPositiveButton(comparison?"Wyłącz":"Włącz test",(dialog,which)->{
+                    getPreferences(MODE_PRIVATE).edit().putBoolean(PointCheck.ENABLED,!comparison).apply();
+                    prepareRound();
+                    render();
+                    if(!loading && DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url",DEFAULT_FEED))
+                            && !syncNote.equals("Z pliku · "))refreshOnline();
+                }).show();
+        });
+        content.addView(mode);
+        Ui.gap(content,this,8);
         infoLine("Jak czytać typ i procenty?",
                 "Typ wskazuje drużynę wybraną przez aplikację. Procenty pokazują szanse według Elo i modelu sytuacyjnego po ewentualnej korekcie składu.\n\n"
-                + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.");
+                + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.\n\nW opcjonalnym teście linia rynkowa z terminarza może przesunąć szanse do 10 pkt proc., maksymalnie do 64,9%. Typ zmienia się tylko wtedy, gdy szanse po korekcie, prognoza punktowa i linia wskazują tę samą stronę, a linia wskazuje większą przewagę od naszej prognozy punktów.");
         infoLine("Kiedy skład zmienia szanse?",
                 "Od 5. kolejki sezonu zasadniczego raporty obu stron mogą przesunąć szanse do 5 pkt proc. Raport wygasa po 24 godzinach.\n\n"
                 + "Liczy się potwierdzony brak rozgrywającego z największą liczbą akcji w poprzednim meczu, co najmniej dwóch regularnych graczy linii ofensywnej lub dwóch regularnych obrońców. Po każdej stronie uwzględniamy największy wpływ. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach.\n\n"
                 + "Sama zmiana na liście rozgrywających (QB) nie wystarcza do korekty. Brak alertu nie potwierdza pełnego składu.");
         infoLine("Jak liczymy skuteczność?",
-                "Zakładka Trafność rozlicza bazowe prognozy zapisane przez oficjalne źródło przed meczem. Głosowanie SPLOT i korekty składu są liczone osobno.");
+                "Baza pokazuje prognozę sprzed kolejki. Pierwszy i ostatni typ pochodzą z synchronizacji telefonu przed meczem. W sekcji błędów można porównać obie reguły na tych samych meczach z kompletem danych. Remisy pomijamy w trafności.");
         infoLine("Skąd pochodzą dane?",
                 "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Kaski to ilustracje w barwach klubów dostępne offline.");
         infoLine("Co zostaje na telefonie?",
-                "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą prognozę z oficjalnego źródła przed rozpoczęciem meczu zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
+                "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą i ostatnią prognozę z domyślnego źródła oraz porównanie trybu testowego zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
         Ui.gap(content, this, 14);
         content.addView(MatchDesign.heading(this, "Źródło prognoz", 19));
         Ui.gap(content, this, 6);
@@ -429,11 +452,20 @@ public class MainActivity extends Activity {
             boolean forecastOk = false;
             boolean resultsOk = false;
             boolean reportsOk = true;
+            Map<String,JSONObject> lines=new HashMap<>();
+            try {
+                String csv = download("https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv");
+                JSONArray nextResults = parseResults(csv,lines);
+                resultsOk = true;
+                getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
+                runOnUiThread(() -> { recentGames = nextResults; render(); });
+            } catch (Exception ignored) { }
             try {
                 if (!endpoint.startsWith("https://")) throw new Exception("Adres prognoz musi używać HTTPS");
                 String json = download(endpoint);
                 JSONObject next = new JSONObject(json);
                 if (next.optInt("schema_version", 0) < 1 || next.optInt("schema_version", 0) > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy plik prognoz");
+                PointCheck.clear(next);
                 JSONObject reports=null;
                 if(DEFAULT_FEED.equals(endpoint)){
                     try {
@@ -445,6 +477,7 @@ public class MainActivity extends Activity {
                         catch(Exception ignored){}
                     }
                     mergeReports(next,reports);
+                    if(resultsOk)PointCheck.attach(next,lines,Instant.now());
                     json=next.toString();
                 }
                 forecastOk = true;
@@ -455,13 +488,6 @@ public class MainActivity extends Activity {
                     if (DEFAULT_FEED.equals(endpoint)) ForecastLog.capture(this, forecast);
                     render();
                 });
-            } catch (Exception ignored) { }
-            try {
-                String csv = download("https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv");
-                JSONArray nextResults = parseResults(csv);
-                resultsOk = true;
-                getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
-                runOnUiThread(() -> { recentGames = nextResults; render(); });
             } catch (Exception ignored) { }
             final boolean allOk = forecastOk && resultsOk && reportsOk;
             final boolean anyOk = forecastOk || resultsOk;
@@ -542,7 +568,7 @@ public class MainActivity extends Activity {
         return fields;
     }
 
-    private JSONArray parseResults(String csv) throws Exception {
+    private JSONArray parseResults(String csv,Map<String,JSONObject> lines) throws Exception {
         String[] lines = csv.replace("\uFEFF", "").split("\r?\n");
         ArrayList<String> header = csvFields(lines[0]);
         Map<String, Integer> index = new HashMap<>();
@@ -556,7 +582,17 @@ public class MainActivity extends Activity {
             if (row.size() < header.size()) continue;
             String type = row.get(index.get("game_type"));
             if (!"REG".equals(type) && !"WC".equals(type) && !"DIV".equals(type) && !"CON".equals(type) && !"SB".equals(type)) continue;
-            if (row.get(index.get("home_score")).isEmpty() || row.get(index.get("away_score")).isEmpty()) continue;
+            if (row.get(index.get("home_score")).isEmpty() || row.get(index.get("away_score")).isEmpty()) {
+                if ("REG".equals(type) && index.containsKey("spread_line") && index.containsKey("gametime")) {
+                    JSONObject entry=new JSONObject();
+                    for(String column:columns) entry.put(column,row.get(index.get(column)));
+                    entry.put("spread_line",row.get(index.get("spread_line")));
+                    entry.put("gametime",row.get(index.get("gametime")));
+                    String gameId=entry.optString("game_id");
+                    lines.put(gameId,lines.containsKey(gameId)?null:entry);
+                }
+                continue;
+            }
             int season = Integer.parseInt(row.get(index.get("season")));
             if (season > latestSeason) { latestSeason = season; rows.clear(); }
             if (season != latestSeason) continue;
@@ -588,6 +624,7 @@ public class MainActivity extends Activity {
             Uri uri = data.getData();
             JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
             if (next.optInt("schema_version") < 1 || next.optInt("schema_version") > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy format");
+            PointCheck.clear(next);
             forecast = next;
             rememberBallots(next);
             getPreferences(MODE_PRIVATE).edit().putString("ballots_v1", new JSONObject(ballots).toString()).apply();

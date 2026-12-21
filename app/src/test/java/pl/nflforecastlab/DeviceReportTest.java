@@ -124,4 +124,61 @@ public class DeviceReportTest {
         assertEquals(1,stats.getInt("tie"));assertFalse(stats.has("accuracy"));
         assertEquals(.01,stats.getDouble("brier"),1e-10);
     }
+
+    private JSONObject comparison() throws Exception {
+        JSONObject g=row();
+        g.remove("home_score");g.remove("away_score");
+        g.put("prob_home",.51).put("home_points",22).put("away_points",23)
+            .put("kickoff_utc","2026-12-22T01:15:00Z");
+        JSONObject ballot=new JSONObject().put("game_id",ID);
+        for(String k:PointCheck.KEYS)ballot.put(k,"KC");
+        g.put("splot_seven_v1",ballot);
+        JSONObject schedule=new JSONObject(g.toString()).put("home_score","").put("away_score","")
+                .put("gameday","2026-12-21").put("gametime","20:15").put("game_type","REG").put("spread_line","-6");
+        PointCheck.attach(new JSONObject().put("games",new JSONArray().put(g)),
+                java.util.Collections.singletonMap(ID,schedule),NOW.minusSeconds(36000));
+        return g;
+    }
+    @Test public void correctDirectionOnlyWithThreeSignals() throws Exception {
+        JSONObject g=comparison();
+        Instant before=NOW.minusSeconds(35000);
+        PointCheck x=PointCheck.of(g,.51,before);
+        assertNotNull(x);assertFalse(x.enabled);
+        assertEquals(-1,x.side);assertEquals(.447525,x.after,1e-8);
+        g.put(PointCheck.ENABLED,true);
+        assertTrue(PointCheck.of(g,.51,before).enabled);
+        g.put("home_points",24);
+        assertEquals(0,PointCheck.of(g,.51,before).side);
+    }
+    @Test public void protectsFavoritesAndRejectsLateOrIncompleteData() throws Exception {
+        JSONObject g=comparison();
+        Instant before=NOW.minusSeconds(35000);
+        assertNull(PointCheck.of(g,.65,before));assertNull(PointCheck.of(g,.35,before));
+        assertNull(PointCheck.of(g,.51,NOW));
+        assertNull(PointCheck.of(g,.51,before.minusSeconds(86400)));
+        assertNull(PointCheck.of(g.put("game_type","WC"),.51,before));
+        g.put("game_type","REG").getJSONObject("splot_seven_v1").remove("v12");
+        assertNull(PointCheck.of(g,.51,before));
+        PointCheck.clear(new JSONObject().put("games",new JSONArray().put(g)));
+        assertFalse(g.has(PointCheck.DATA));
+    }
+    @Test public void limitsChangesToTenAndNeverCreatesStrongFavorite() throws Exception {
+        JSONObject g=comparison();
+        Instant before=NOW.minusSeconds(35000);
+        g.getJSONObject(PointCheck.DATA).put("line",30);
+        assertEquals(.649,PointCheck.of(g,.64,before).after,1e-10);
+        assertEquals(.60,PointCheck.of(g,.50,before).after,1e-10);
+        g.put("kickoff_utc","2026-12-22T01:30:00Z");
+        assertNull(PointCheck.of(g,.5,before));
+    }
+    @Test public void comparesIdenticalRecordsInBothModes() throws Exception {
+        JSONObject l=log().put("classic96","KC").put("alternative96","NE")
+            .put("before96",.55).put("after96",.47).put("pick","KC").put("active96",false);
+        JSONObject s=report(row(),l).getJSONObject("summary");
+        assertEquals(1,s.getInt("fixed96"));assertEquals(1,s.getInt("miss"));
+        l.put("pick","NE").put("adjusted_home",.47).put("active96",true);
+        s=report(row(),l).getJSONObject("summary");
+        assertEquals(1,s.getInt("fixed96"));assertEquals(1,s.getInt("hit"));
+        assertEquals(.2209,s.getDouble("b1"),1e-10);
+    }
 }

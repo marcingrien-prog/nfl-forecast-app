@@ -42,6 +42,11 @@ final class ForecastLog {
                     row.put("shadow_favorite",Math.min(.99,Math.max(r.chance-.10,shadow)));
                 }
                 if (pick.winner.isEmpty()) continue;
+                if(pick.comparison!=null) {
+                    row.put("classic96",pick.original).put("alternative96",pick.alternative)
+                            .put("before96",pick.comparison.before).put("after96",pick.comparison.after)
+                            .put("active96",pick.comparison.enabled);
+                }
                 double trial=ScoreTrial.estimate(g);
                 if (Double.isFinite(trial)) row.put("trial95",trial);
                 JSONObject roster=g.optJSONObject("availability_v1");

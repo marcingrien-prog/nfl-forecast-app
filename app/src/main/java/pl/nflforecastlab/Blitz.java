@@ -208,7 +208,7 @@ final class Blitz {
         TextView total=title(a,count+" : "+(7-count),34,GOLD);
         total.setContentDescription(away+" "+count+" głosów, "+home+" "+(7-count)+" głosów");
         box.addView(total);box.addView(helmets);
-        center(a,box,(count==0||count==7?"Wszystkie głosy za ":"Większość głosów za ")+MatchDesign.teamName(pick.winner),GOLD);
-        center(a,box,"Głosy wybierają typ i nie zmieniają procentów.",Ui.MUTED);
+        center(a,box,(count==0||count==7?"Wszystkie głosy za ":"Większość głosów za ")+MatchDesign.teamName(pick.original),GOLD);
+        center(a,box,pick.switched ? "Po korekcie punktowej typem jest "+pick.winner+"." : "Głosy wybierają typ i nie zmieniają procentów.",Ui.MUTED);
     }
 }

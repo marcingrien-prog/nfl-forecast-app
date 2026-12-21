@@ -10,9 +10,17 @@ final class RosterOdds {
     final String badge, details;
 
     static double probability(JSONObject game) {
+        Instant now=Instant.now();
+        double p=rosterOnly(game,now);
+        if(game==null || !game.optBoolean(PointCheck.ENABLED))return p;
+        PointCheck check=PointCheck.of(game,p,now);
+        return check!=null ? check.after : p;
+    }
+
+    static double rosterOnly(JSONObject game,Instant now) {
         if(game==null)return Double.NaN;
         if(!game.has("availability_v1"))return game.optDouble("prob_home",Double.NaN);
-        return new RosterOdds(game,Instant.now()).home;
+        return new RosterOdds(game,now).home;
     }
 
     // Public availability_v1 distinguishes previous snap leader from chart QB.

@@ -46,6 +46,16 @@ final class DeviceReport {
                 JSONObject game = new JSONObject().put("game_id",id).put("season",year).put("week",week)
                         .put("home_team",home).put("away_team",away).put("prob_home",adjusted)
                         .put("base",base).put("phone",pick).put("voted",voted).put("observed",observed.toString());
+                String classic=saved.optString("classic96"), alt=saved.optString("alternative96");
+                double prior=saved.optDouble("before96",Double.NaN), adjusted96=saved.optDouble("after96",Double.NaN);
+                boolean active=saved.optBoolean("active96",false);
+                if (voted && (classic.equals(home)||classic.equals(away)) && (alt.equals(home)||alt.equals(away))
+                        && prior>.35 && prior<.65 && adjusted96>.35 && adjusted96<.65
+                        && Math.abs(adjusted96-prior)<=.10000001 && pick.equals(active?alt:classic)
+                        && Math.abs(adjusted-(active?adjusted96:prior))<1e-8) {
+                    game.put("classic96",classic).put("alternative96",alt).put("before96",prior)
+                            .put("after96",adjusted96).put("active96",active);
+                }
                 double trial = saved.optDouble("trial95",Double.NaN);
                 if (year==2026 && trial>.35 && trial<.65 && base>.35 && base<.65)
                     game.put("trial95",trial);
@@ -93,6 +103,17 @@ final class DeviceReport {
         if (Math.max(adjusted,1-adjusted)>=.65) {
             add(stats,"strong");
             if (!hit) add(stats,"strong_miss");
+        }
+        if (game.has("classic96")) {
+            String actual=game.getString(homeWon ? "home_team":"away_team");
+            boolean old=actual.equals(game.optString("classic96")), candidate=actual.equals(game.optString("alternative96"));
+            add(stats,"pairs96");
+            if(old)add(stats,"classic_hits");
+            if(candidate)add(stats,"candidate_hits");
+            if(old!=candidate)add(stats,candidate?"fixed96":"lost96");
+            double error0=game.getDouble("before96")-(homeWon?1:0),error1=game.getDouble("after96")-(homeWon?1:0);
+            stats.put("b0",stats.optDouble("b0",0)+error0*error0);
+            stats.put("b1",stats.optDouble("b1",0)+error1*error1);
         }
         if (game.has("trial95")) {
             double trial = game.getDouble("trial95"), target = homeWon ? 1 : 0;

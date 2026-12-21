@@ -6,7 +6,9 @@ import java.util.Locale;
 final class SevenPick {
     private static final String[] KEYS = {"v1", "v4", "v5", "v6", "v7", "v8", "v12"};
     final String winner, label, explanation;
-    final boolean voted, changed, missing;
+    final boolean voted, changed, missing, switched;
+    final String original, alternative;
+    final PointCheck comparison;
 
     static SevenPick of(JSONObject game) { return new SevenPick(game); }
 
@@ -32,11 +34,17 @@ final class SevenPick {
         }
         voted = h + a == 7;
         missing = eligible && !voted;
-        winner = voted ? (h > a ? home : away) : favorite;
+        original = voted ? (h > a ? home : away) : favorite;
+        java.time.Instant now=java.time.Instant.now();
+        comparison = voted ? PointCheck.of(game,RosterOdds.rosterOnly(game,now),now) : null;
+        alternative = comparison==null || comparison.side==0 ? original : comparison.side>0 ? home : away;
+        winner = comparison!=null && comparison.enabled ? alternative : original;
+        switched = !winner.equals(original);
         changed = voted && !favorite.isEmpty() && !favorite.equals(winner);
-        label = !valid ? "" : voted ? "Typ SPLOT · " + winner + "  " + Math.max(h,a) + "–" + Math.min(h,a)
+        label = !valid ? "" : switched ? "Typ po korekcie · "+winner : voted ? "Typ SPLOT · " + winner + "  " + Math.max(h,a) + "–" + Math.min(h,a)
                 : winner.isEmpty() ? "Brak faworyta" : "Typ modelu · " + winner;
-        explanation = voted ? (changed ? "Model wskazuje " + favorite + ". " : "")
+        explanation = switched ? "Korekta punktowa zmieniła typ SPLOT z "+original+" na "+winner+"."
+                : voted ? (changed ? "Model wskazuje " + favorite + ". " : "")
                 + "Poniżej 65% decyduje siedem głosów SPLOT. Procenty dotyczą modelu."
                 : missing ? "Brakuje pełnego głosowania SPLOT. Pokazujemy wynik modelu." : "";
     }

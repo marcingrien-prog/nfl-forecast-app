@@ -76,7 +76,13 @@ public class GameDetailActivity extends Activity {
         if(rating.available){
             String lead=pHome==.5?"Równe szanse":"Przewaga "+MatchDesign.teamName(pHome>.5?home:away)+"  "+String.format(MatchDesign.PL,"%.1f pkt proc.",Math.abs(Math.round(pHome*1000)-Math.round((1-pHome)*1000))/10.0);
             Blitz.center(this,content,lead,Blitz.GOLD);
-            if(pick.changed||pick.missing)Blitz.center(this,content,pick.explanation,Ui.WHITE);
+            if(pick.comparison!=null && pick.comparison.enabled) {
+                boolean host=pick.winner.equals(home);
+                double first=pick.comparison.before,last=pick.comparison.after;
+                Blitz.center(this,content,String.format(MatchDesign.PL,"Korekta punktowa · %s  %.1f%% → %.1f%%",
+                        pick.winner,100*(host?first:1-first),100*(host?last:1-last)),Ui.MUTED);
+            }
+            if(pick.switched||pick.changed||pick.missing)Blitz.center(this,content,pick.explanation,Ui.WHITE);
             if(rating.lastWeek)Blitz.center(this,content,rating.warning,Blitz.GOLD);
         }else Blitz.center(this,content,"Brak prognozy",Ui.MUTED);
 
@@ -169,7 +175,7 @@ public class GameDetailActivity extends Activity {
         String reason = analysis == null ? "" : optionalText(analysis, "model_reason");
         if (!reason.isEmpty()) {
             Ui.gap(box, this, 14);
-            TextView reasonView = Ui.text(this, (pHome!=game.optDouble("prob_home")?"Przed korektą składu • ":"")+reason, 15, Ui.WHITE, false);
+            TextView reasonView = Ui.text(this, (pHome!=game.optDouble("prob_home")?"Przed korektami • ":"")+reason, 15, Ui.WHITE, false);
             reasonView.setLineSpacing(Ui.dp(this, 2), 1f);
             box.addView(reasonView);
         }
