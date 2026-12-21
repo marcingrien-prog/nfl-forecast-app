@@ -21,19 +21,83 @@ def fetch(pair):
     b=get(DATA+suffix)
     if not b.startswith(b'PAR1') or not b.endswith(b'PAR1'):raise ValueError(suffix)
     dest.write_bytes(b)
-def plan(feed):
+KEYS={'v1','v4','v5','v6','v7','v8','v12'}
+
+def kickoff(row):
+    t=datetime.fromisoformat(row['kickoff_utc'].replace('Z','+00:00'))
+    if t.utcoffset() is None:raise ValueError('Missing kickoff zone')
+    return t.astimezone(timezone.utc)
+
+def check_votes(rows,ids):
+    for i in ids:
+        item=rows.get(i)
+        clubs=set(i.split('_')[2:])
+        if (not isinstance(item,dict) or set(item)!=KEYS|{'game_id'}
+                or item['game_id']!=i or any(item[k] not in clubs for k in KEYS)):
+            raise ValueError('Invalid or missing frozen ballot: '+i)
+
+def plan(feed,now=None):
+    now=now or datetime.now(timezone.utc)
     y,w=int(feed['season']),int(feed['week'])
     if not (2026<=y<=2099 and 1<=w<=18):return
     rows=feed['games']
     if not rows or any(g.get('game_type','REG')!='REG' for g in rows):return
-    ids={g['game_id'] for g in rows}
-    assert len(ids)==len(rows) and all(re.fullmatch(f'{y}_{w:02}_[A-Z]{{2,3}}_[A-Z]{{2,3}}',i) for i in ids)
+    ids=set()
+    for g in rows:
+        i=g['game_id']
+        if (i in ids or not re.fullmatch(f'{y}_{w:02}_[A-Z]{{2,3}}_[A-Z]{{2,3}}',i)
+                or i.split('_')[2:]!=[g['away_team'],g['home_team']]
+                or g['away_team']==g['home_team']):raise ValueError('Duplicate or mismatched fixture')
+        ids.add(i)
+    live={g['game_id'] for g in rows if kickoff(g)>now}
+    if not live:return
     file=D/'ballots'/f'{y}_{w:02}.json'
     if file.exists():
-        if set(json.loads(file.read_text()))!=ids:raise ValueError('Fixture change after freeze')
+        frozen=json.loads(file.read_text(encoding='utf-8'))
+        # A published forecast shrinks after kickoff. Frozen past ballots stay immutable.
+        if not live<=set(frozen):raise ValueError('Fixture change after freeze')
+        check_votes(frozen,live)
         return
-    if all(datetime.fromisoformat(g['kickoff_utc'])<=datetime.now(timezone.utc) for g in rows):return
-    return y,w,ids,file
+    return y,w,live,file
+
+def scheduled_start(g):
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    t=datetime.strptime(g['gameday']+' '+g['gametime'],'%Y-%m-%d %H:%M')
+    try:
+        zone=ZoneInfo('America/New_York')
+    except ZoneInfoNotFoundError:
+        import polars as pl
+        epoch=pl.Series([t]).dt.replace_time_zone('America/New_York').dt.epoch('s')[0]
+        return datetime.fromtimestamp(epoch,timezone.utc)
+    return t.replace(tzinfo=zone).astimezone(timezone.utc)
+
+def remaining(feed,games,y,w,now):
+    if (int(feed['season']),int(feed['week']))!=(y,w):
+        raise ValueError('Forecast week changed')
+    expected={}
+    for g in games:
+        if g['game_type']!='REG' or int(g['season'])!=y or int(g['week'])!=w:continue
+        i=g['game_id']
+        if i in expected or i!=f"{y}_{w:02}_{g['away_team']}_{g['home_team']}":
+            raise ValueError('Duplicate or inconsistent schedule')
+        start=scheduled_start(g)
+        expected[i]=start
+        if start>now and (g['home_score'] or g['away_score']):
+            raise ValueError('Unexpected score before kickoff')
+    future={i for i,start in expected.items() if start>now}
+    live={g['game_id']:kickoff(g) for g in feed['games'] if kickoff(g)>now}
+    if future!=set(live) or any(expected[i]!=live[i] for i in live):
+        raise ValueError('Upcoming fixtures or start times do not match schedule')
+    return future
+
+def save(file,ballots,feed,games,y,w,now):
+    ids=remaining(feed,games,y,w,now)
+    if not ids:return 0
+    check_votes(ballots,ids)
+    final={i:ballots[i] for i in ids}
+    file.parent.mkdir(exist_ok=True)
+    with file.open('x',encoding='utf-8') as out:json.dump(final,out,sort_keys=True,indent=2)
+    return len(final)
 def votes(ids):
     sys.path.insert(0,str(S))
     os.environ.update(SEVEN_DATA=str(D),SEVEN_SCHEDULE='unused',SEVEN_ROUND=min(ids)[:7])
@@ -42,7 +106,8 @@ def votes(ids):
     if set(result)!=ids:raise ValueError('Missing SPLOT vote')
     return result
 def main():
-    job=plan(json.loads(get(FEED)))
+    feed=json.loads(get(FEED))
+    job=plan(feed)
     if sys.argv[1]=='check':
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:print('due='+('yes' if job else 'no'),file=f)
         return
@@ -53,7 +118,8 @@ def main():
     fixtures=data/'games.csv'
     fixtures.write_bytes(get(DATA+'schedules/games.csv'))
     with fixtures.open(encoding='utf-8-sig',newline='') as f:games=[g for g in csv.DictReader(f) if g['game_type']=='REG' and int(g['season'])==y]
-    assert ids=={g['game_id'] for g in games if int(g['week'])==w}
+    ids=remaining(feed,games,y,w,datetime.now(timezone.utc))
+    if not ids:return
     past={g['game_id'] for g in games if int(g['week'])<w}
     if any(not g['home_score'] or not g['away_score'] for g in games if g['game_id'] in past):raise ValueError('Incomplete prior week')
     paths=[f'pbp/play_by_play_{j}.parquet' for j in range(2001,y+1)]
@@ -65,9 +131,14 @@ def main():
         src=data/'archive'/f'{name}_{y}.parquet'
         if not past<=set(pl.read_parquet(src,columns=['game_id'])['game_id']):raise ValueError('Waiting for '+name)
     replay(data,fixtures,y,w)
-    result=votes(ids)
-    file.parent.mkdir(exist_ok=True)
-    with file.open('x') as out:json.dump(result,out,sort_keys=True,indent=2)
-    print('Complete ballots',len(result))
+    current=json.loads(get(FEED))
+    now=datetime.now(timezone.utc)
+    next_job=plan(current,now)
+    if not next_job:return
+    pending=remaining(current,games,y,w,now)
+    if not pending<=ids:raise ValueError('Fixture added during replay')
+    if not pending:return
+    result=votes(pending)
+    print('Complete ballots',save(file,result,current,games,y,w,datetime.now(timezone.utc)))
 if __name__=='__main__':main()
 

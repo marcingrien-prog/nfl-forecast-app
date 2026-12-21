@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Test full and partial weeks offline
+        run: python -B seven/test_weekly.py
       - name: Check fixtures
         id: check
         run: python seven/weekly.py check
