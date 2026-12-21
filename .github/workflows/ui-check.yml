@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Load signed version 0.9.5
+      - name: Load signed version 0.9.6
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -47,7 +47,7 @@ jobs:
           adb wait-for-device
           adb shell date
           for attempt in {1..12}; do
-            git fetch origin private-builds/24 && break
+            git fetch origin private-builds/26 && break
             sleep 5
           done
           git show FETCH_HEAD:nfl-prognozy.apk > test.apk

@@ -33,6 +33,13 @@ assert any('Prognozy ·' in n['text'] and 'Ostatnia kontrola składów ·' in n[
 for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Informacje','info'),('Mecze','schedule')]:
     assert tap(nodes,lambda n:n['content-desc']==label),label
     nodes=capture(name)
+    if name=='info':
+        assert tap(nodes,lambda n:'Korekta punktowa' in n['text'] and 'Wyłączona' in n['text']), 'expected opt-in'
+        nodes=capture('confirm96')
+        assert tap(nodes,lambda n:n['text'].casefold()=='włącz test'), 'enable comparison'
+        time.sleep(6)
+        nodes=capture('enabled96')
+        assert any('Korekta punktowa' in n['text'] and 'Włączona' in n['text'] for n in nodes), 'missing active mode'
     if name=='performance':
         if any(n['text']=='Ostatni typ' for n in nodes):
             for source,screen,description in [('Ostatni typ','last','Ostatni zapis'),('Pierwszy typ','first','Pierwszy zapis'),('Baza','base','Model bazowy')]:
