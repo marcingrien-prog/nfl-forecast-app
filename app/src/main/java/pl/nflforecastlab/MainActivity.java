@@ -568,7 +568,7 @@ public class MainActivity extends Activity {
         return fields;
     }
 
-    private JSONArray parseResults(String csv,Map<String,JSONObject> lines) throws Exception {
+    private JSONArray parseResults(String csv,Map<String,JSONObject> upcoming) throws Exception {
         String[] lines = csv.replace("\uFEFF", "").split("\r?\n");
         ArrayList<String> header = csvFields(lines[0]);
         Map<String, Integer> index = new HashMap<>();
@@ -589,7 +589,7 @@ public class MainActivity extends Activity {
                     entry.put("spread_line",row.get(index.get("spread_line")));
                     entry.put("gametime",row.get(index.get("gametime")));
                     String gameId=entry.optString("game_id");
-                    lines.put(gameId,lines.containsKey(gameId)?null:entry);
+                    upcoming.put(gameId,upcoming.containsKey(gameId)?null:entry);
                 }
                 continue;
             }
