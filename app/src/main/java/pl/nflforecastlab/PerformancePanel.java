@@ -14,7 +14,10 @@ import java.util.Locale;
 
 final class PerformancePanel {
     private static final Locale PL = new Locale("pl", "PL");
-    private static final int MISS = Color.rgb(255, 164, 151);
+    private static final int HIT = Color.rgb(61, 233, 142);
+    private static final int MISS = Color.rgb(255, 100, 106);
+    private static final String HIT_LABEL = "✓ Trafiony";
+    private static final String MISS_LABEL = "✕ Nietrafiony";
     private static final int PAGE_SIZE = 24;
     private String season;
     private int limit = PAGE_SIZE;
@@ -126,14 +129,14 @@ final class PerformancePanel {
         String label;
         int color = Ui.MUTED;
         switch (status) {
-            case "hit": label = "Trafiony"; color = Ui.MINT; break;
-            case "miss": label = "Nietrafiony"; color = MISS; break;
+            case "hit": label = HIT_LABEL; color = HIT; break;
+            case "miss": label = MISS_LABEL; color = MISS; break;
             case "tie": label = "Remis"; break;
             case "no_pick": label = "Bez typu"; break;
             case "unmatched": label = "Brak rozliczenia"; break;
             default: label = "Oczekuje"; break;
         }
-        TextView badge = Ui.text(ctx, label, 13, color, true);
+        TextView badge = Ui.text(ctx, label, 14, color, true);
         badge.setGravity(Gravity.END);
         heading.addView(badge);
         card.addView(heading);
@@ -194,7 +197,7 @@ final class PerformancePanel {
             else if (eloHit) title = "Rację miało Elo";
             else if (situationHit) title = "Rację miał model sytuacyjny";
             else title = "Żaden model nie trafił";
-            card.addView(Ui.text(ctx, title, 14, eloHit || situationHit ? Ui.MINT : Ui.MUTED, true));
+            card.addView(Ui.text(ctx, title, 14, "tie".equals(game.optString("status")) ? Ui.MUTED : eloHit || situationHit ? HIT : MISS, true));
         }
         addComponentLine(ctx, card, game, elo, "Elo");
         addComponentLine(ctx, card, game, situational, "Model sytuacyjny");
@@ -210,8 +213,17 @@ final class PerformancePanel {
                 ? String.format(PL, "%s %.1f%%", game.optString(pick + "_team"), 100 * Math.max(p, 1 - p))
                 : "bez typu";
         String status = model.optString("status");
-        String result = "hit".equals(status) ? " • trafiony" : "miss".equals(status) ? " • nietrafiony" : "";
-        card.addView(Ui.text(ctx, name + ": " + forecast + result, 13, Ui.MUTED, false));
+        String prefix = name + ": " + forecast;
+        TextView line = Ui.text(ctx, prefix, 13, Ui.MUTED, false);
+        if ("hit".equals(status) || "miss".equals(status)) {
+            boolean hit = "hit".equals(status);
+            android.text.SpannableString text = new android.text.SpannableString(
+                    prefix + "  " + (hit ? HIT_LABEL : MISS_LABEL));
+            text.setSpan(new android.text.style.ForegroundColorSpan(hit ? HIT : MISS),
+                    prefix.length() + 2, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            line.setText(text);
+        }
+        card.addView(line);
     }
 
     private static LinearLayout card(Context ctx) {
