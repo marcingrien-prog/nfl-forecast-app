@@ -1,4 +1,4 @@
-import re, subprocess as sp, time, xml.etree.ElementTree as ET
+import sys, re, subprocess as sp, time, xml.etree.ElementTree as ET
 def adb(*args):
     return sp.check_output(['adb',*map(str,args)])
 def capture(name):
@@ -28,8 +28,30 @@ def findgame(nodes,team):
             adb('shell','input','tap',(x+r)//2,(y+b)//2)
             return True
     return False
-nodes=capture('list')
-assert any('Prognozy ·' in n['text'] and 'Ostatnia kontrola składów ·' in n['text'] for n in nodes), 'missing update times'
+if '--offline' in sys.argv:
+    nodes=capture('calendar')
+    visible=[n['text'] for n in nodes if n['text']]
+    assert any('czekamy na prognozy' in t for t in visible), 'expected schedule without forecasts'
+    assert any(re.fullmatch(r'\d\d:\d\d',t) for t in visible), 'expected kickoff'
+    assert not any('TYP' in t or '%' in t for t in visible), 'calendar must not invent picks'
+    assert any('KOLEJKA' in t for t in visible), 'missing round'
+    if any('16. KOLEJKA' in t for t in visible):
+        assert {'TEXANS','EAGLES','02:15'} <= set(visible), 'check Warsaw date conversion'
+    sys.exit(0)
+
+nodes=capture('reconnect')
+assert tap(nodes,lambda n:n['content-desc']=='Odśwież prognozy i wyniki'), 'missing refresh'
+for attempt in range(12):
+    time.sleep(3)
+    nodes=capture('list')
+    if any('Prognozy ·' in n['text'] and 'Ostatnia kontrola składów ·' in n['text'] for n in nodes):
+        break
+    if attempt in (3,7):
+        tap(nodes,lambda n:n['content-desc']=='Odśwież prognozy i wyniki')
+else:
+    raise RuntimeError('missing forecast after reconnect')
+assert any('%' in n['text'] for n in nodes), 'missing live probabilities'
+assert not any('czekamy na prognozy' in n['text'] for n in nodes), 'calendar did not give way to forecast'
 for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Informacje','info'),('Mecze','schedule')]:
     assert tap(nodes,lambda n:n['content-desc']==label),label
     nodes=capture(name)
@@ -55,7 +77,7 @@ for label,name in [('Wyniki','results'),('Skuteczność','performance'),('Inform
             nodes=capture('outcomes'+str(step))
         assert {'✓ Trafiony', '✕ Nietrafiony'} <= seen, 'expected settled picks'
 for i in range(5):
-    if any(findgame(nodes,team) for team in ('PATRIOTS','CHIEFS','JAGUARS')):break
+    if any(findgame(nodes,n['text'].upper()) for n in nodes if re.fullmatch(r'\d{2}:\d{2}',n['text'])):break
     swipe()
     nodes=capture('next'+str(i))
 else:

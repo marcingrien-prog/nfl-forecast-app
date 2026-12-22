@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Load signed version 0.9.6
+      - name: Load signed version 0.9.7
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -46,14 +46,21 @@ jobs:
           adb root || true
           adb wait-for-device
           adb shell date
+          git fetch origin private-builds/26
+          git show FETCH_HEAD:nfl-prognozy.apk > previous.apk
+          adb install previous.apk
           for attempt in {1..12}; do
-            git fetch origin private-builds/26 && break
+            git fetch origin private-builds/27 && break
             sleep 5
           done
           git show FETCH_HEAD:nfl-prognozy.apk > test.apk
-          adb install test.apk
+          adb install -r test.apk
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable
+          sleep 3
           adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 12
+          sleep 5
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell cmd statusbar collapse
@@ -62,6 +69,11 @@ jobs:
           adb shell dumpsys window | grep mCurrentFocus || true
           adb exec-out screencap -p > screen-initial.png
           status=0
+          python3 tests/screens.py --offline || status=$?
+          adb shell cmd connectivity airplane-mode disable
+          adb shell svc data enable
+          adb shell svc wifi enable
+          sleep 8
           python3 tests/screens.py || status=$?
           export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
           for file in screen-*.png; do
