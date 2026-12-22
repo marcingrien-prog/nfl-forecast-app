@@ -83,6 +83,20 @@ class Freeze(unittest.TestCase):
         self.all['games'][0]['game_type']='WC'
         self.assertIsNone(weekly.plan(self.all,self.t0))
 
+    def test_retry_early_and_report_late(self):
+        missing={'pbp':set(),'snaps':{'prior_game'}}
+        self.assertTrue(weekly.wait_for_data(self.all,missing,self.t0))
+        with self.assertRaisesRegex(ValueError,'12 hours'):
+            weekly.wait_for_data(self.all,missing,utc(18,7))
+        self.assertFalse(weekly.wait_for_data(self.all,{'pbp':set(),'snaps':set()},utc(18,8)))
+        self.assertFalse(self.path.exists())
+
+    def test_partial_round_alert_uses_next_kickoff(self):
+        missing={'scores':{'prior_game'}}
+        self.assertTrue(weekly.wait_for_data(self.all,missing,self.t1))
+        with self.assertRaisesRegex(ValueError,'scores'):
+            weekly.wait_for_data(self.all,missing,utc(20,18))
+
     def test_score_already_present(self):
         self.games[1]['home_score']='0'
         with self.assertRaises(ValueError):self.save(self.t0)

@@ -105,6 +105,31 @@ def votes(ids):
     result=collect(ids)
     if set(result)!=ids:raise ValueError('Missing SPLOT vote')
     return result
+def wait_for_data(feed, missing, now):
+    """Late data may recover on the next scheduled check. Never fit a partial previous round."""
+    pending = {key: len(rows) for key,rows in missing.items() if rows}
+    if not pending:
+        return False
+    starts = [kickoff(g) for g in feed['games'] if kickoff(g)>now]
+    msg = 'Waiting for previous games: '+json.dumps(pending,sort_keys=True)
+    if starts and (min(starts)-now).total_seconds()<=43200:
+        raise ValueError(msg+'; kickoff within 12 hours')
+    print('::notice::'+msg)
+    return True
+
+def preflight(data, y, past):
+    # Check only the current season before fetching decades of history.
+    import polars as pl
+    keys = [f'{name}_{y}.parquet' for name in ('pbp/play_by_play','snap_counts/snap_counts_new')]
+    missing = {}
+    for key in keys:
+        src=data/'archive'/key
+        fetch((key,src))
+        recorded=set(pl.read_parquet(src,columns=['game_id'])['game_id'])
+        missing[key]=past-recorded
+        print('Coverage',key,len(past & recorded),'of',len(past))
+    return missing
+
 def main():
     feed=json.loads(get(FEED))
     job=plan(feed)
@@ -121,15 +146,13 @@ def main():
     ids=remaining(feed,games,y,w,datetime.now(timezone.utc))
     if not ids:return
     past={g['game_id'] for g in games if int(g['week'])<w}
-    if any(not g['home_score'] or not g['away_score'] for g in games if g['game_id'] in past):raise ValueError('Incomplete prior week')
-    paths=[f'pbp/play_by_play_{j}.parquet' for j in range(2001,y+1)]
-    paths+=[f'snap_counts/snap_counts_new_{j}.parquet' for j in range(2012,y+1)]
+    scores={g['game_id'] for g in games if g['game_id'] in past and not (g['home_score'] and g['away_score'])}
+    if wait_for_data(feed,{'scores':scores},datetime.now(timezone.utc)):return
+    if wait_for_data(feed,preflight(data,y,past),datetime.now(timezone.utc)):return
+    paths=[f'pbp/play_by_play_{j}.parquet' for j in range(2001,y)]
+    paths+=[f'snap_counts/snap_counts_new_{j}.parquet' for j in range(2012,y)]
     paths+=[f'depth_charts/depth_charts_{j}.parquet' for j in range(2025,y+1)]
     with ThreadPoolExecutor(4) as pool:list(pool.map(fetch,[(k,data/'archive'/k) for k in paths]))
-    import polars as pl
-    for name in ('pbp/play_by_play','snap_counts/snap_counts_new'):
-        src=data/'archive'/f'{name}_{y}.parquet'
-        if not past<=set(pl.read_parquet(src,columns=['game_id'])['game_id']):raise ValueError('Waiting for '+name)
     replay(data,fixtures,y,w)
     current=json.loads(get(FEED))
     now=datetime.now(timezone.utc)
