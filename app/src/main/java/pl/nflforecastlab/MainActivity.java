@@ -22,11 +22,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
@@ -90,6 +86,9 @@ public class MainActivity extends Activity {
     private final PerformancePanel performancePanel = new PerformancePanel();
     private boolean loadingPerformance;
     private JSONArray recentGames = new JSONArray();
+    private JSONArray fixtures = new JSONArray();
+    private Instant nextChange;
+    private String calendarStatus;
     private int selectedTab = 0;
     private final java.util.Set<String> expandedTopics = new java.util.HashSet<>();
     private String syncNote = "";
@@ -98,7 +97,9 @@ public class MainActivity extends Activity {
     private final android.os.Handler syncHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable checkSync = new Runnable() {
         @Override public void run() {
-            if (android.os.SystemClock.elapsedRealtime() - lastAttempt >= 30 * 60_000L
+            boolean expired = selectedTab == 0 && nextChange != null && !nextChange.isAfter(Instant.now());
+            if (expired) render();
+            if ((expired || android.os.SystemClock.elapsedRealtime() - lastAttempt >= 30 * 60_000L)
                     && !syncNote.equals("Z pliku · ")) refreshOnline();
             syncHandler.postDelayed(this, 60_000L);
         }
@@ -155,6 +156,15 @@ public class MainActivity extends Activity {
             recentGames = new JSONArray(getPreferences(MODE_PRIVATE).getString("recent_games", "[]"));
         } catch (Exception ignored) { forecast = null; }
         try {
+            String savedSchedule = getPreferences(MODE_PRIVATE).getString("fixtures_v1", null);
+            if (savedSchedule != null) fixtures = new JSONArray(savedSchedule);
+        } catch (Exception ignored) { /* Fall back to the bundled schedule. */ }
+        if (fixtures.length() == 0) {
+            try {
+                fixtures = GameCalendar.parse(read(getAssets().open("initial_schedule.csv")), Instant.now()).fixtures;
+            } catch (Exception ignored) { /* Online refresh can still recover. */ }
+        }
+        try {
             performance = parsePerformance(getPreferences(MODE_PRIVATE).getString("performance_json", "{}"));
         } catch (Exception ignored) { performance = null; }
         if (state != null) {
@@ -206,6 +216,8 @@ public class MainActivity extends Activity {
 
     private void render() {
         content.removeAllViews();
+        calendarStatus = null;
+        nextChange = null;
         renderNavigation();
         if(selectedTab==0)Arena.banner(this,content);
         else content.addView(header);
@@ -214,7 +226,7 @@ public class MainActivity extends Activity {
         else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, RecentSettlement.merge(performance, recentGames, Instant.now()), this::render);
         else renderInformation();
         if (!loading) {
-            status.setText(syncNote + updateTimes());
+            status.setText(syncNote + (calendarStatus == null ? updateTimes() : calendarStatus));
         }
     }
 
@@ -233,35 +245,25 @@ public class MainActivity extends Activity {
     }
 
     private void renderForecasts() {
-        if (forecast == null) {
-            content.addView(header);
-            content.addView(Ui.text(this, "Odśwież prognozy lub wczytaj plik w zakładce Info.", 17, Ui.WHITE, true));
+        boolean standard = DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))
+                && !"Z pliku · ".equals(syncNote);
+        GameCalendar.Round round = GameCalendar.select(forecast, standard ? fixtures : new JSONArray(),
+                recentGames, Instant.now());
+        nextChange = round.nextChange;
+        if (round.ready.isEmpty()) {
+            if (round.waiting.isEmpty()) {
+                content.addView(header);
+                calendarStatus = standard ? "Brak kolejnych spotkań w terminarzu." : "Brak kolejnych spotkań w tej prognozie.";
+                content.addView(Ui.text(this, standard
+                        ? "Gdy pojawią się nowe pary, zobaczysz je tutaj. Możesz też odświeżyć dane przyciskiem ↻."
+                        : "Odśwież prognozy lub wczytaj inny plik w zakładce Informacje.", 15, Ui.MUTED, false));
+            } else {
+                calendarStatus = "Terminarz · czekamy na prognozy.\nTypy pojawią się po pobraniu danych.";
+                matchSchedule.renderCalendar(this, content, round.waiting, header);
+            }
             return;
         }
-        JSONArray games = forecast.optJSONArray("games");
-        ArrayList<JSONObject> upcoming = new ArrayList<>();
-        if (games != null) {
-            for (int i = 0; i < games.length(); i++) {
-                JSONObject game = games.optJSONObject(i);
-                if (game == null || !isStillUpcoming(game)) continue;
-                upcoming.add(game);
-            }
-        }
-        upcoming.sort(Comparator.comparing((JSONObject game) -> MatchDesign.day(game),
-                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(
-                        game -> MatchDesign.kickoff(game) == null ? "99:99" : MatchDesign.time(game)));
-        matchSchedule.render(this, content, forecast, upcoming, this::openGame, this::render,header);
-    }
-
-    private boolean isStillUpcoming(JSONObject game) {
-        for (int i = 0; i < recentGames.length(); i++) {
-            JSONObject result = recentGames.optJSONObject(i);
-            if (result != null && game.optString("game_id").equals(result.optString("game_id"))) return false;
-        }
-        java.time.ZonedDateTime kickoff = MatchDesign.kickoff(game);
-        if (kickoff != null) return kickoff.toInstant().isAfter(Instant.now());
-        LocalDate day = MatchDesign.day(game);
-        return day == null || !day.isBefore(LocalDate.now(ZoneId.of("Europe/Warsaw")).minusDays(1));
+        matchSchedule.render(this, content, forecast, round.ready, round.waiting, this::openGame, this::render, header);
     }
 
     public static String playoffLabel(String type) {
@@ -452,13 +454,21 @@ public class MainActivity extends Activity {
             boolean forecastOk = false;
             boolean resultsOk = false;
             boolean reportsOk = true;
-            Map<String,JSONObject> lines=new HashMap<>();
+            GameCalendar schedule = null;
             try {
                 String csv = download("https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv");
-                JSONArray nextResults = parseResults(csv,lines);
+                GameCalendar nextSchedule = GameCalendar.parse(csv, Instant.now());
+                if (nextSchedule.results.length() == 0) throw new Exception("Niepełny terminarz");
+                schedule = nextSchedule;
                 resultsOk = true;
-                getPreferences(MODE_PRIVATE).edit().putString("recent_games", nextResults.toString()).apply();
-                runOnUiThread(() -> { recentGames = nextResults; render(); });
+                getPreferences(MODE_PRIVATE).edit()
+                        .putString("recent_games", nextSchedule.results.toString())
+                        .putString("fixtures_v1", nextSchedule.fixtures.toString()).apply();
+                runOnUiThread(() -> {
+                    recentGames = nextSchedule.results;
+                    fixtures = nextSchedule.fixtures;
+                    render();
+                });
             } catch (Exception ignored) { }
             try {
                 if (!endpoint.startsWith("https://")) throw new Exception("Adres prognoz musi używać HTTPS");
@@ -477,7 +487,7 @@ public class MainActivity extends Activity {
                         catch(Exception ignored){}
                     }
                     mergeReports(next,reports);
-                    if(resultsOk)PointCheck.attach(next,lines,Instant.now());
+                    if(schedule != null) PointCheck.attach(next, schedule.lines, Instant.now());
                     json=next.toString();
                 }
                 forecastOk = true;
@@ -550,66 +560,6 @@ public class MainActivity extends Activity {
             while ((count = stream.read(buffer)) != -1) out.write(buffer, 0, count);
             return out.toString(StandardCharsets.UTF_8.name());
         }
-    }
-
-    private ArrayList<String> csvFields(String line) {
-        ArrayList<String> fields = new ArrayList<>();
-        StringBuilder field = new StringBuilder();
-        boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                if (quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') { field.append('"'); i++; }
-                else quoted = !quoted;
-            } else if (c == ',' && !quoted) { fields.add(field.toString()); field.setLength(0); }
-            else field.append(c);
-        }
-        fields.add(field.toString());
-        return fields;
-    }
-
-    private JSONArray parseResults(String csv,Map<String,JSONObject> upcoming) throws Exception {
-        String[] lines = csv.replace("\uFEFF", "").split("\r?\n");
-        ArrayList<String> header = csvFields(lines[0]);
-        Map<String, Integer> index = new HashMap<>();
-        for (int i = 0; i < header.size(); i++) index.put(header.get(i), i);
-        String[] columns = {"game_id", "season", "game_type", "gameday", "home_team", "away_team", "home_score", "away_score"};
-        for (String column : columns) if (!index.containsKey(column)) throw new Exception("Brak kolumny " + column);
-        ArrayList<JSONObject> rows = new ArrayList<>();
-        int latestSeason = 0;
-        for (int i = 1; i < lines.length; i++) {
-            ArrayList<String> row = csvFields(lines[i]);
-            if (row.size() < header.size()) continue;
-            String type = row.get(index.get("game_type"));
-            if (!"REG".equals(type) && !"WC".equals(type) && !"DIV".equals(type) && !"CON".equals(type) && !"SB".equals(type)) continue;
-            if (row.get(index.get("home_score")).isEmpty() || row.get(index.get("away_score")).isEmpty()) {
-                if ("REG".equals(type) && index.containsKey("spread_line") && index.containsKey("gametime")) {
-                    JSONObject entry=new JSONObject();
-                    for(String column:columns) entry.put(column,row.get(index.get(column)));
-                    entry.put("spread_line",row.get(index.get("spread_line")));
-                    entry.put("gametime",row.get(index.get("gametime")));
-                    String gameId=entry.optString("game_id");
-                    upcoming.put(gameId,upcoming.containsKey(gameId)?null:entry);
-                }
-                continue;
-            }
-            int season = Integer.parseInt(row.get(index.get("season")));
-            if (season > latestSeason) { latestSeason = season; rows.clear(); }
-            if (season != latestSeason) continue;
-            JSONObject item = new JSONObject();
-            for (String column : columns) item.put(column, row.get(index.get(column)));
-            if (index.containsKey("gametime")) {
-                try {
-                    java.time.LocalDateTime eastern=java.time.LocalDateTime.parse(item.getString("gameday")+"T"+row.get(index.get("gametime")));
-                    item.put("kickoff_utc",eastern.atZone(ZoneId.of("America/New_York")).toInstant().toString());
-                } catch (Exception unknownTime) { /* Keep the score, skip automatic pairing. */ }
-            }
-            rows.add(item);
-        }
-        Collections.sort(rows, (a, b) -> b.optString("gameday").compareTo(a.optString("gameday")));
-        JSONArray recent = new JSONArray();
-        for (int i = 0; i < Math.min(32, rows.size()); i++) recent.put(rows.get(i));
-        return recent;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {

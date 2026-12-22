@@ -23,15 +23,9 @@ final class MatchSchedule {
     }
 
     void render(Activity a, LinearLayout content, JSONObject forecast, List<JSONObject> upcoming,
-                OpenGame openGame, Runnable redraw,LinearLayout header) {
-        String playoff = upcoming.isEmpty() ? "" : MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
+                List<JSONObject> waiting, OpenGame openGame, Runnable redraw, LinearLayout header) {
+        String playoff = MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
         String title = playoff.isEmpty() ? forecast.optInt("week") + ". kolejka" : playoff;
-        if(upcoming.isEmpty())content.addView(header);
-        if (upcoming.isEmpty()) {
-            content.addView(Ui.text(a, "Brak nadchodzących spotkań w tej prognozie.", 15, Ui.MUTED, false));
-            return;
-        }
-
         LinearLayout modes = Ui.row(a);
 
         for (boolean value : new boolean[]{false, true}) {
@@ -120,6 +114,64 @@ final class MatchSchedule {
             content.addView(card(a, game, rank, total, openGame));
             Ui.gap(content, a, 8);
         }
+        if (!ranking && filter == 0 && !waiting.isEmpty()) {
+            content.addView(Ui.text(a, "Pozostałe mecze · czekamy na prognozy", 15, Ui.MINT, true));
+            waitingCards(a, content, waiting);
+        }
+    }
+
+    void renderCalendar(Activity a, LinearLayout content, List<JSONObject> games, LinearLayout header) {
+        JSONObject first = games.get(0);
+        String playoff = MainActivity.playoffLabel(first.optString("game_type"));
+        String title = playoff.isEmpty() ? first.optInt("week") + ". kolejka" : playoff;
+        LinearLayout overview = Ui.row(a);
+        overview.addView(Blitz.fit(Blitz.title(a, title, 20, Ui.WHITE), 11, 21, 0),
+                new LinearLayout.LayoutParams(0, Ui.dp(a, 38), 1));
+        overview.addView(Ui.text(a, first.optInt("season") + "   ·   " + games.size() + (games.size() == 1 ? " mecz" : games.size() >= 2 && games.size() <= 4 ? " mecze" : " meczów") + "  ", 15, Blitz.GOLD, true));
+        content.addView(overview);
+        content.addView(header);
+        waitingCards(a, content, games);
+    }
+
+    private void waitingCards(Activity a, LinearLayout content, List<JSONObject> games) {
+        String last = "";
+        for (JSONObject game : games) {
+            String date = MatchDesign.day(game).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", MatchDesign.PL));
+            if (!last.equals(date)) {
+                TextView day = Ui.text(a, date.toUpperCase(MatchDesign.PL), 16, Blitz.GOLD, true);
+                day.setGravity(Gravity.CENTER);
+                content.addView(day, new LinearLayout.LayoutParams(-1, Ui.dp(a, 32)));
+                last = date;
+            }
+            LinearLayout box = Ui.column(a);
+            box.setBackground(Ui.outline(0xA304101A, 0xffb69345, a));
+            box.setClipToOutline(true);
+            int pad = Ui.dp(a, 1);
+            box.setPadding(pad, pad, pad, pad);
+            box.addView(matchup(a, game, false, true));
+            content.addView(box);
+            Ui.gap(content, a, 8);
+        }
+    }
+
+    private LinearLayout matchup(Activity a, JSONObject game, boolean featured, boolean waiting) {
+        String away = game.optString("away_team"), home = game.optString("home_team");
+        LinearLayout panel=Ui.row(a);
+        String time=MatchDesign.time(game);
+        TextView start=Blitz.title(a,time.isEmpty()?"–":time,15,Ui.WHITE);
+        LinearLayout clock=Ui.column(a);
+        clock.setGravity(Gravity.CENTER);
+        if(featured&&!ranking)Blitz.center(a,clock,"★",Blitz.GOLD);
+        clock.addView(Blitz.fit(start,9,19,0),new LinearLayout.LayoutParams(-1,Ui.dp(a,42)));
+        panel.addView(clock,new LinearLayout.LayoutParams(Ui.dp(a,60),-2));
+        View divider=new View(a);divider.setBackgroundColor(Blitz.GOLD);
+        panel.addView(divider,new LinearLayout.LayoutParams(Ui.dp(a,1),-1));
+        LinearLayout sides=Ui.column(a);
+        sides.setBackground(Arena.rivalry(a,away,home));
+        if (waiting) sides.addView(Blitz.helmets(a, away, home, null, false));
+        else Blitz.teams(a,sides,game,false);
+        panel.addView(sides,new LinearLayout.LayoutParams(0,-2,1));
+        return panel;
     }
 
     private static boolean disagree(JSONObject g) {
@@ -145,21 +197,7 @@ final class MatchSchedule {
         top.addView(Ui.text(a,place+date,14,Ui.MUTED,true),new LinearLayout.LayoutParams(0,-2,1));
         top.addView(Ui.text(a,r.featured?"★   ›":"›",18,Blitz.GOLD,true));
         if(ranking)box.addView(top);
-        LinearLayout panel=Ui.row(a);
-        String time=MatchDesign.time(game);
-        TextView start=Blitz.title(a,time.isEmpty()?"–":time,15,Ui.WHITE);
-        LinearLayout clock=Ui.column(a);
-        clock.setGravity(Gravity.CENTER);
-        if(r.featured&&!ranking)Blitz.center(a,clock,"★",Blitz.GOLD);
-        clock.addView(Blitz.fit(start,9,19,0),new LinearLayout.LayoutParams(-1,Ui.dp(a,42)));
-        panel.addView(clock,new LinearLayout.LayoutParams(Ui.dp(a,60),-2));
-        View divider=new View(a);divider.setBackgroundColor(Blitz.GOLD);
-        panel.addView(divider,new LinearLayout.LayoutParams(Ui.dp(a,1),-1));
-        LinearLayout sides=Ui.column(a);
-        sides.setBackground(Arena.rivalry(a,away,home));
-        Blitz.teams(a,sides,game,false);
-        panel.addView(sides,new LinearLayout.LayoutParams(0,-2,1));
-        box.addView(panel);
+        box.addView(matchup(a, game, r.featured, false));
         String note = "";
         if (!r.available) note = "Brak prognozy";
         else if (pick.winner.isEmpty()) note = "Brak faworyta";

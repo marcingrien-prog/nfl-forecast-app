@@ -69,14 +69,18 @@ final class Blitz {
         for(String code:new String[]{away,home}){
             LinearLayout holder=Ui.column(a);
             holder.setGravity(Gravity.CENTER);
-            boolean chosen=code.equals(pick.winner);
+            boolean chosen=pick!=null && code.equals(pick.winner);
             TextView badge=title(a,chosen?"TYP":"",full?14:11,DARK);
             if(chosen)badge.setBackground(Arena.gold(a));
             badge.setContentDescription(chosen?"Typ aplikacji "+MatchDesign.teamName(code):null);
             Ui.gap(holder,a,3);
             if(full)holder.addView(badge,new LinearLayout.LayoutParams(Ui.dp(a,full?70:52),Ui.dp(a,full?26:21)));
             holder.addView(helmet(a,code,code.equals(away),size),new LinearLayout.LayoutParams(-1,Ui.dp(a,size*.82f)));
-            if(!full){
+            if (pick == null) {
+                TextView name = fit(title(a, MatchDesign.teamName(code), 16, Ui.WHITE), 9, 16, 0);
+                holder.addView(name, new LinearLayout.LayoutParams(-1, Ui.dp(a, 25)));
+                Ui.gap(holder, a, 5);
+            } else if(!full){
                 TextView pickTag=Ui.text(a,chosen?"✓ TYP · "+MatchDesign.teamName(code).toUpperCase(MatchDesign.PL):"",14,DARK,true);
                 pickTag.getPaint().setTextSkewX(-.14f);
                 pickTag.setGravity(Gravity.CENTER);
