@@ -49,7 +49,9 @@ final class DeviceReport {
                 String classic=saved.optString("classic96"), alt=saved.optString("alternative96");
                 double prior=saved.optDouble("before96",Double.NaN), adjusted96=saved.optDouble("after96",Double.NaN);
                 boolean active=saved.optBoolean("active96",false);
-                if (voted && (classic.equals(home)||classic.equals(away)) && (alt.equals(home)||alt.equals(away))
+                boolean modelOnly=!voted && prior!=.5 && adjusted96!=.5
+                        && classic.equals(prior>.5?home:away) && alt.equals(adjusted96>.5?home:away);
+                if ((voted || modelOnly) && (classic.equals(home)||classic.equals(away)) && (alt.equals(home)||alt.equals(away))
                         && prior>.35 && prior<.65 && adjusted96>.35 && adjusted96<.65
                         && Math.abs(adjusted96-prior)<=.10000001 && pick.equals(active?alt:classic)
                         && Math.abs(adjusted-(active?adjusted96:prior))<1e-8) {
@@ -108,6 +110,10 @@ final class DeviceReport {
             String actual=game.getString(homeWon ? "home_team":"away_team");
             boolean old=actual.equals(game.optString("classic96")), candidate=actual.equals(game.optString("alternative96"));
             add(stats,"pairs96");
+            if (!game.getBoolean("voted")) {
+                add(stats,"without_votes");
+                if(old!=candidate)add(stats,candidate?"fixed_without_votes":"lost_without_votes");
+            }
             if(old)add(stats,"classic_hits");
             if(candidate)add(stats,"candidate_hits");
             if(old!=candidate)add(stats,candidate?"fixed96":"lost96");

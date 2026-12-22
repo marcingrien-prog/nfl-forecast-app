@@ -34,18 +34,22 @@ final class SevenPick {
         }
         voted = h + a == 7;
         missing = eligible && !voted;
-        original = voted ? (h > a ? home : away) : favorite;
         java.time.Instant now=java.time.Instant.now();
-        comparison = voted ? PointCheck.of(game,RosterOdds.rosterOnly(game,now),now) : null;
+        double before = RosterOdds.rosterOnly(game,now);
+        comparison = eligible ? PointCheck.of(game,before,now) : null;
+        original = voted ? (h > a ? home : away)
+                : comparison != null ? (before > .5 ? home : away) : favorite;
         alternative = comparison==null || comparison.side==0 ? original : comparison.side>0 ? home : away;
         winner = comparison!=null && comparison.enabled ? alternative : original;
         switched = !winner.equals(original);
         changed = voted && !favorite.isEmpty() && !favorite.equals(winner);
         label = !valid ? "" : switched ? "Typ po korekcie · "+winner : voted ? "Typ SPLOT · " + winner + "  " + Math.max(h,a) + "–" + Math.min(h,a)
                 : winner.isEmpty() ? "Brak faworyta" : "Typ modelu · " + winner;
-        explanation = switched ? "Korekta punktowa zmieniła typ SPLOT z "+original+" na "+winner+"."
+        explanation = switched ? "Korekta punktowa zmieniła typ "+(voted ? "SPLOT" : "modelu")+" z "+original+" na "+winner+"."
                 : voted ? (changed ? "Model wskazuje " + favorite + ". " : "")
                 + "Poniżej 65% decyduje siedem głosów SPLOT. Procenty dotyczą modelu."
+                : missing && comparison!=null && comparison.enabled
+                    ? "Bez głosowania SPLOT. Typ modelu pozostaje bez zmian."
                 : missing ? "Brakuje pełnego głosowania SPLOT. Pokazujemy wynik modelu." : "";
     }
 }

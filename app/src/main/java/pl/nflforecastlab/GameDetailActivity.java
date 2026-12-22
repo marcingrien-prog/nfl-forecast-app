@@ -76,7 +76,7 @@ public class GameDetailActivity extends Activity {
         if(rating.available){
             String lead=pHome==.5?"Równe szanse":"Przewaga "+MatchDesign.teamName(pHome>.5?home:away)+"  "+String.format(MatchDesign.PL,"%.1f pkt proc.",Math.abs(Math.round(pHome*1000)-Math.round((1-pHome)*1000))/10.0);
             Blitz.center(this,content,lead,Blitz.GOLD);
-            if(pick.comparison!=null && pick.comparison.enabled) {
+            if(pick.comparison!=null && pick.comparison.enabled && Math.abs(pick.comparison.after-pick.comparison.before)>=.0005) {
                 boolean host=pick.winner.equals(home);
                 double first=pick.comparison.before,last=pick.comparison.after;
                 Blitz.center(this,content,String.format(MatchDesign.PL,"Korekta punktowa · %s  %.1f%% → %.1f%%",

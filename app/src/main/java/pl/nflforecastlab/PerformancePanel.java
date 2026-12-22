@@ -140,6 +140,12 @@ final class PerformancePanel {
                 extra.addView(Ui.text(ctx,"Korekta punktowa  ·  "+pairs+" spotkań",15,Ui.WHITE,true));
                 extra.addView(Ui.text(ctx,"Standard "+selected.optInt("classic_hits")+" trafień   →   Test "+selected.optInt("candidate_hits"),14,Ui.WHITE,false));
                 extra.addView(Ui.text(ctx,"Poprawione "+selected.optInt("fixed96")+"    •    Utracone "+selected.optInt("lost96"),14,Ui.MINT,true));
+                int withoutVotes = selected.optInt("without_votes");
+                if (withoutVotes > 0) {
+                    extra.addView(Ui.text(ctx, "W tym bez SPLOT  ·  " + withoutVotes
+                            + "    ✓ +" + selected.optInt("fixed_without_votes")
+                            + "    ✕ −" + selected.optInt("lost_without_votes"), 13, Ui.MUTED, false));
+                }
                 extra.addView(Ui.text(ctx,String.format(PL,"Brier %.4f  →  %.4f",
                         selected.optDouble("b0")/pairs,selected.optDouble("b1")/pairs),13,Ui.MUTED,false));
             }

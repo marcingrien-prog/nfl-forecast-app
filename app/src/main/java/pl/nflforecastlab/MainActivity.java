@@ -339,12 +339,10 @@ public class MainActivity extends Activity {
         TextView mode=dataAction("Korekta punktowa  ·  "+(comparison?"Włączona":"Wyłączona"));
         mode.setTextColor(comparison ? Ui.CYAN : Ui.MINT);
         mode.setOnClickListener(v -> {
-            String message="Tryb testowy dla meczów poniżej 65% z pełnym głosowaniem SPLOT. "+
-                    "Porównuje naszą prognozę punktów z rynkową linią punktową w terminarzu nflverse. "+
-                    "Może zmienić procenty i typ. Przy braku danych pozostaje dotychczasowa prognoza.\n\n"+
-                    "W rekonstrukcji 2021–2026 uzyskał 21 dodatkowych trafień na 1562 mecze. "+
-                    "W dodatkowym teście 2020 stracił 3 na 179. "+
-                    "Obie wersje mierzymy na telefonie niezależnie od ustawienia.";
+            String message="Dla meczów poniżej 65% porównujemy prognozę punktów z rynkową linią z terminarza nflverse. "+
+                    "Test może zmienić szanse i typ, także bez głosów SPLOT. Bez linii zostaje zwykła prognoza.\n\n"+
+                    "W symulacji 918 wyrównanych meczów bez głosów test poprawił 22 typy, a pogorszył 5. "+
+                    "To wyniki historyczne. Oba warianty porównujemy na telefonie.";
             new android.app.AlertDialog.Builder(this).setTitle("Korekta punktowa").setMessage(message)
                 .setNegativeButton("Anuluj",null)
                 .setPositiveButton(comparison?"Wyłącz":"Włącz test",(dialog,which)->{
@@ -359,7 +357,7 @@ public class MainActivity extends Activity {
         Ui.gap(content,this,8);
         infoLine("Jak czytać typ i procenty?",
                 "Typ wskazuje drużynę wybraną przez aplikację. Procenty pokazują szanse według Elo i modelu sytuacyjnego po ewentualnej korekcie składu.\n\n"
-                + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.\n\nW opcjonalnym teście linia rynkowa z terminarza może przesunąć szanse do 10 pkt proc., maksymalnie do 64,9%. Typ zmienia się tylko wtedy, gdy szanse po korekcie, prognoza punktowa i linia wskazują tę samą stronę, a linia wskazuje większą przewagę od naszej prognozy punktów.");
+                + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.\n\nOpcjonalna korekta punktowa działa również bez głosów SPLOT. Wtedy typ pozostaje zgodny z wyższym procentem. Linia rynkowa z terminarza może przesunąć szanse do 10 pkt proc., maksymalnie do 64,9%. Typ zmienia się tylko wtedy, gdy szanse po korekcie, prognoza punktowa i linia wskazują tę samą stronę, a linia wskazuje większą przewagę od naszej prognozy punktów.");
         infoLine("Kiedy skład zmienia szanse?",
                 "Od 5. kolejki sezonu zasadniczego raporty obu stron mogą przesunąć szanse do 5 pkt proc. Raport wygasa po 24 godzinach.\n\n"
                 + "Liczy się potwierdzony brak rozgrywającego z największą liczbą akcji w poprzednim meczu, co najmniej dwóch regularnych graczy linii ofensywnej lub dwóch regularnych obrońców. Po każdej stronie uwzględniamy największy wpływ. Regularny gracz ma medianę udziału co najmniej 60% w ostatnich czterech meczach.\n\n"

@@ -181,4 +181,64 @@ public class DeviceReportTest {
         assertEquals(1,s.getInt("fixed96"));assertEquals(1,s.getInt("hit"));
         assertEquals(.2209,s.getDouble("b1"),1e-10);
     }
+
+    @Test public void correctionWithoutBallotUsesOriginalFavouriteInBothModes() throws Exception {
+        JSONObject g = comparison();
+        g.remove("splot_seven_v1");
+        // Use relative times for the production path, which reads the device clock.
+        Instant now = Instant.now();
+        String kick = now.plusSeconds(600).toString();
+        g.put("kickoff_utc",kick);
+        g.getJSONObject(PointCheck.DATA).put("kick",kick).put("observed",now.minusSeconds(30).toString());
+        SevenPick off = SevenPick.of(g);
+        assertFalse(off.voted);
+        assertEquals("KC",off.original);
+        assertEquals("KC",off.winner);
+        assertEquals("NE",off.alternative);
+        assertEquals(.51,RosterOdds.probability(g),1e-10);
+        SevenPick on = SevenPick.of(g.put(PointCheck.ENABLED,true));
+        assertTrue(on.switched);
+        assertFalse(on.voted);
+        assertEquals("KC",on.original);
+        assertEquals("NE",on.winner);
+        assertEquals(.447525,RosterOdds.probability(g),1e-8);
+        assertFalse(on.explanation.contains("typ SPLOT"));
+        g.put("home_points",24);
+        assertEquals(.51,RosterOdds.probability(g),1e-10);
+        assertEquals("KC",SevenPick.of(g).winner);
+        g.put("prob_home",.65);
+        assertNull(SevenPick.of(g).comparison);
+        assertEquals(.65,RosterOdds.probability(g),1e-10);
+    }
+
+    @Test public void noVotesRequiresRealDataAndAClearFavourite() throws Exception {
+        JSONObject g=comparison();
+        Instant before=NOW.minusSeconds(35000);
+        g.remove("splot_seven_v1");
+        assertNull(PointCheck.of(g,.50,before));
+        assertNull(PointCheck.of(g,.51,NOW));
+        g.put("splot_seven_v1","invalid");
+        assertNull(PointCheck.of(g,.51,before));
+        g.remove("splot_seven_v1");
+        g.getJSONObject(PointCheck.DATA).remove("line");
+        assertNull(PointCheck.of(g,.51,before));
+    }
+
+    @Test public void countsModelOnlyRepairsWithoutMixingVotes() throws Exception {
+        JSONObject l=log().put("classic96","KC").put("alternative96","NE")
+            .put("before96",.55).put("after96",.47).put("pick","KC").put("voted",false).put("active96",false);
+        JSONObject s=report(row(),l).getJSONObject("summary");
+        assertEquals(1,s.getInt("without_votes"));
+        assertEquals(1,s.getInt("fixed_without_votes"));
+        assertEquals(1,s.getInt("miss"));
+        l.put("pick","NE").put("adjusted_home",.47).put("active96",true);
+        s=report(row(),l).getJSONObject("summary");
+        assertEquals(1,s.getInt("hit"));
+        assertEquals(1,s.getInt("fixed96"));
+        s=report(row().put("home_score",24),l).getJSONObject("summary");
+        assertEquals(1,s.getInt("lost_without_votes"));
+        assertEquals(1,s.getInt("lost96"));
+        l.put("classic96","NE");
+        assertEquals(0,report(row(),l).getJSONObject("summary").optInt("pairs96"));
+    }
 }
