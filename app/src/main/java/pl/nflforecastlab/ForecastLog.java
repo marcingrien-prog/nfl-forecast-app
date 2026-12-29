@@ -5,21 +5,17 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.List;
 
 /** Keeps the first and most recent successful pre-kickoff sync on this device only. */
 final class ForecastLog {
-    static void capture(Context context, JSONObject feed) {
+    static void capture(Context context, JSONObject feed, JSONArray fixtures, JSONArray results) {
         if (feed == null) return;
         JSONArray list = feed.optJSONArray("games");
         if (list == null) return;
         SharedPreferences store = context.getSharedPreferences("private_predictions_v1", Context.MODE_PRIVATE);
-        ArrayList<JSONObject> games = new ArrayList<>();
-        for (int i=0; i<list.length(); i++) {
-            JSONObject g=list.optJSONObject(i);
-            if (g!=null) games.add(g);
-        }
         Instant now = Instant.now();
+        List<JSONObject> games = GameCalendar.select(feed, fixtures, results, now).ready;
         SharedPreferences.Editor records = store.edit();
         for (JSONObject g : games) {
             String id=g.optString("game_id");
@@ -51,7 +47,8 @@ final class ForecastLog {
                 if (Double.isFinite(trial)) row.put("trial95",trial);
                 JSONObject roster=g.optJSONObject("availability_v1");
                 if (roster!=null) row.put("roster_checked",roster.optString("checked"));
-                if (pick.voted) row.put("ballot",g.optJSONObject("splot_seven_v1"));
+                if (pick.voted) row.put("ballot",g.optJSONObject("splot_seven_v1"))
+                        .put("vote_source",g.optBoolean("private_seven") ? "private_import" : "feed");
                 if (!store.contains(id)) records.putString(id,row.toString());
                 String key=DeviceReport.LAST+id;
                 if (store.contains(key)) {

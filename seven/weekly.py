@@ -97,6 +97,15 @@ def save(file,ballots,feed,games,y,w,now):
     final={i:ballots[i] for i in ids}
     file.parent.mkdir(exist_ok=True)
     with file.open('x',encoding='utf-8') as out:json.dump(final,out,sort_keys=True,indent=2)
+    # Only the private repository receives the compact Android overlay.
+    # Do not export the training data, percentages or any completed games.
+    starts = {g['game_id']: kickoff(g).isoformat() for g in feed['games']}
+    payload = dict(kind='splot_private_v1', season=y, week=w, recorded_utc=now.isoformat(),
+                   entries={i: dict(kickoff_utc=starts[i], votes=final[i]) for i in final})
+    mobile = file.parent / 'mobile' / file.name
+    mobile.parent.mkdir(exist_ok=True)
+    with mobile.open('x', encoding='utf-8') as out:
+        json.dump(payload, out, sort_keys=True, indent=2)
     return len(final)
 def votes(ids):
     sys.path.insert(0,str(S))

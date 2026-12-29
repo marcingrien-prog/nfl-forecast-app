@@ -38,16 +38,27 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private final MatchSchedule matchSchedule = new MatchSchedule();
     private JSONObject forecast;
-    private final java.util.Map<String, JSONObject> ballots = new java.util.HashMap<>();
+    private boolean hasPrivateVotes() {
+        JSONArray rows=forecast==null ? null : forecast.optJSONArray("games");
+        for (int i=0;rows!=null && i<rows.length();i++) {
+            JSONObject g=rows.optJSONObject(i);
+            if(g!=null && g.optBoolean("private_seven")) return true;
+        }
+        return false;
+    }
 
-    private void rememberBallots(JSONObject source) {
-        JSONArray rows = source.optJSONArray("games");
-        for (int i = 0; rows != null && i < rows.length(); i++) {
-            JSONObject g = rows.optJSONObject(i);
-            if (g == null) continue;
-            JSONObject set = g.optJSONObject("splot_seven_v1");
-            if (set != null && g.optString("game_id").equals(set.optString("game_id")))
-                ballots.put(g.optString("game_id"), set);
+    private void loadPrivateVotes() {
+        String saved = getPreferences(MODE_PRIVATE).getString(PrivateVotes.CACHE, null);
+        if (forecast == null || !DEFAULT_FEED.equals(
+                getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))) return;
+        try {
+            if (saved != null && PrivateVotes.apply(forecast, new JSONObject(saved), Instant.now()) > 0) return;
+        } catch (Exception mismatch) { /* A package from another week must not affect the model. */ }
+        if (!getPreferences(MODE_PRIVATE).getBoolean("ignoreBundledVotes",false)) {
+            try {
+                String bundled = read(getAssets().open("splot_mobile.json"));
+                PrivateVotes.apply(forecast, new JSONObject(bundled), Instant.now());
+            } catch (Exception absent) { /* Optional, only with a matching private batch. */ }
         }
     }
 
@@ -77,8 +88,6 @@ public class MainActivity extends Activity {
                 if (g.isNull("season")) g.put("season", forecast.optInt("season"));
                 if (g.isNull("week")) g.put("week", forecast.optInt("week"));
                 g.put(PointCheck.ENABLED,getPreferences(MODE_PRIVATE).getBoolean(PointCheck.ENABLED,false));
-                JSONObject set = ballots.get(g.optString("game_id"));
-                if (set != null && !g.has("splot_seven_v1")) g.put("splot_seven_v1", set);
             } catch (org.json.JSONException ignored) { }
         }
     }
@@ -139,29 +148,30 @@ public class MainActivity extends Activity {
         try {
             String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
             String initial = read(getAssets().open("initial_forecasts.json"));
-            rememberBallots(new JSONObject(initial));
-            try {
-                JSONObject cached = new JSONObject(getPreferences(MODE_PRIVATE).getString("ballots_v1", "{}"));
-                java.util.Iterator<String> keys = cached.keys();
-                while (keys.hasNext()) {
-                    String id = keys.next();
-                    JSONObject set = cached.optJSONObject(id);
-                    if (set != null && id.equals(set.optString("game_id"))) ballots.put(id, set);
-                }
-            } catch (org.json.JSONException invalidCache) { /* Optional data. */ }
-            if (saved == null) saved = initial;
-            forecast = new JSONObject(saved);
-            rememberBallots(forecast);
+            JSONObject bundled = new JSONObject(initial);
+            forecast = bundled;
+            if (saved != null) {
+                try {
+                    JSONObject cached = new JSONObject(saved);
+                    Instant at = RosterStatus.parse(cached.optString("source_retrieved_utc"));
+                    Instant seed = RosterStatus.parse(bundled.optString("source_retrieved_utc"));
+                    boolean own = DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED));
+                    if (!own || seed == null || (at!=null && !at.isBefore(seed))) forecast = cached;
+                } catch (Exception ignored) { /* Use the bundled data. */ }
+            }
+            PointCheck.clear(forecast);
             prepareRound();
+            loadPrivateVotes();
             recentGames = new JSONArray(getPreferences(MODE_PRIVATE).getString("recent_games", "[]"));
         } catch (Exception ignored) { forecast = null; }
         try {
-            String savedSchedule = getPreferences(MODE_PRIVATE).getString("fixtures_v1", null);
+            String savedSchedule = getPreferences(MODE_PRIVATE).getString("fixtures_v2", null);
             if (savedSchedule != null) fixtures = new JSONArray(savedSchedule);
         } catch (Exception ignored) { /* Fall back to the bundled schedule. */ }
         if (fixtures.length() == 0) {
             try {
-                fixtures = GameCalendar.parse(read(getAssets().open("initial_schedule.csv")), Instant.now()).fixtures;
+                fixtures = GameCalendar.parse(read(getAssets().open("initial_schedule.csv")),
+                        Instant.parse("2026-12-29T07:02:24.340621Z")).fixtures;
             } catch (Exception ignored) { /* Online refresh can still recover. */ }
         }
         try {
@@ -188,7 +198,7 @@ public class MainActivity extends Activity {
         Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 7, 0, 3);
         header=Ui.row(this);
-        status = Ui.text(this, "", 12, Ui.MUTED, false);
+        status = Ui.text(this, "", 14, Ui.MUTED, false);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(Ui.dp(this,6),0,0,0);
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -275,6 +285,8 @@ public class MainActivity extends Activity {
     }
 
     private void openGame(JSONObject game, int rank, int total) {
+        Instant cutoff = GameCalendar.expiry(game);
+        if (cutoff == null || !Instant.now().isBefore(cutoff)) { render(); return; }
         Intent intent = new Intent(this, GameDetailActivity.class);
         JSONObject detail;
         try {
@@ -294,7 +306,7 @@ public class MainActivity extends Activity {
     private void renderResults() {
         content.addView(Ui.text(this, "Ostatnie wyniki", 28, Ui.WHITE, true));
         Ui.gap(content, this, 6);
-        content.addView(Ui.text(this, "Zakończone mecze sezonu zasadniczego", 13, Ui.MUTED, false));
+        content.addView(Ui.text(this, "Ostatnie zakończone spotkania · czas polski", 13, Ui.MUTED, false));
         Ui.gap(content, this, 18);
         if (recentGames.length() == 0) {
             content.addView(Ui.text(this, "Wyniki pojawią się po synchronizacji.", 15, Ui.MUTED, false));
@@ -302,10 +314,11 @@ public class MainActivity extends Activity {
         }
         String previousDay = null;
         LinearLayout item = null;
-        for (int i = 0; i < Math.min(12, recentGames.length()); i++) {
+        for (int i = 0; i < Math.min(32, recentGames.length()); i++) {
             JSONObject row = recentGames.optJSONObject(i);
             if (row == null) continue;
-            String day = row.optString("gameday");
+            LocalDate local = MatchDesign.day(row);
+            String day = local == null ? row.optString("gameday") : local.toString();
             if (!day.equals(previousDay)) {
                 previousDay = day;
                 content.addView(Ui.text(this, gameDate(day), 14, Ui.MUTED, true));
@@ -341,8 +354,7 @@ public class MainActivity extends Activity {
         mode.setOnClickListener(v -> {
             String message="Dla meczów poniżej 65% porównujemy prognozę punktów z rynkową linią z terminarza nflverse. "+
                     "Test może zmienić szanse i typ, także bez głosów SPLOT. Bez linii zostaje zwykła prognoza.\n\n"+
-                    "W symulacji 918 wyrównanych meczów bez głosów test poprawił 22 typy, a pogorszył 5. "+
-                    "To wyniki historyczne. Oba warianty porównujemy na telefonie.";
+                    "To eksperyment. Oba warianty porównujemy na tych samych meczach na telefonie.";
             new android.app.AlertDialog.Builder(this).setTitle("Korekta punktowa").setMessage(message)
                 .setNegativeButton("Anuluj",null)
                 .setPositiveButton(comparison?"Wyłącz":"Włącz test",(dialog,which)->{
@@ -371,7 +383,8 @@ public class MainActivity extends Activity {
         Ui.gap(content, this, 14);
         content.addView(MatchDesign.heading(this, "Źródło prognoz", 19));
         Ui.gap(content, this, 6);
-        TextView importButton = dataAction("Wczytaj plik JSON");
+        content.addView(Ui.text(this, "Pakiet SPLOT uzupełnia tylko głosy dla tej samej kolejki i godziny. Po odświeżeniu pozostaje na telefonie.", 14, Ui.MUTED, false));
+        TextView importButton = dataAction("Wczytaj prognozę lub pakiet SPLOT");
         importButton.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -379,6 +392,15 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, PICK_FILE);
         });
         content.addView(importButton);
+        if (getPreferences(MODE_PRIVATE).contains(PrivateVotes.CACHE) || hasPrivateVotes()) {
+            TextView clear = dataAction("Odłącz prywatne głosy SPLOT");
+            clear.setOnClickListener(v -> {
+                getPreferences(MODE_PRIVATE).edit().remove(PrivateVotes.CACHE).putBoolean("ignoreBundledVotes",true).apply();
+                PrivateVotes.clear(forecast);
+                render();
+            });
+            content.addView(clear);
+        }
         Ui.divider(content, this);
         TextView endpointButton = dataAction("Zmień adres źródła");
         endpointButton.setOnClickListener(v -> editEndpoint());
@@ -458,13 +480,14 @@ public class MainActivity extends Activity {
                 GameCalendar nextSchedule = GameCalendar.parse(csv, Instant.now());
                 if (nextSchedule.results.length() == 0) throw new Exception("Niepełny terminarz");
                 schedule = nextSchedule;
+                JSONArray calendarRows = nextSchedule.snapshot();
                 resultsOk = true;
                 getPreferences(MODE_PRIVATE).edit()
                         .putString("recent_games", nextSchedule.results.toString())
-                        .putString("fixtures_v1", nextSchedule.fixtures.toString()).apply();
+                        .putString("fixtures_v2", calendarRows.toString()).apply();
                 runOnUiThread(() -> {
                     recentGames = nextSchedule.results;
-                    fixtures = nextSchedule.fixtures;
+                    fixtures = calendarRows;
                     render();
                 });
             } catch (Exception ignored) { }
@@ -485,15 +508,19 @@ public class MainActivity extends Activity {
                         catch(Exception ignored){}
                     }
                     mergeReports(next,reports);
-                    if(schedule != null) PointCheck.attach(next, schedule.lines, Instant.now());
                     json=next.toString();
+                    if(schedule != null) PointCheck.attach(next, schedule.lines, Instant.now());
                 }
                 forecastOk = true;
-                getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json).apply();
+                getPreferences(MODE_PRIVATE).edit().putString("forecast_json", json)
+                        .putString("forecast_origin",DEFAULT_FEED.equals(endpoint)?"default":"custom").apply();
                 runOnUiThread(() -> {
                     forecast = next;
                     prepareRound();
-                    if (DEFAULT_FEED.equals(endpoint)) ForecastLog.capture(this, forecast);
+                    if (DEFAULT_FEED.equals(endpoint)) {
+                        loadPrivateVotes();
+                        ForecastLog.capture(this, forecast, fixtures, recentGames);
+                    }
                     render();
                 });
             } catch (Exception ignored) { }
@@ -544,7 +571,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.5");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.9.9");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());
@@ -555,7 +582,10 @@ public class MainActivity extends Activity {
         try (InputStream stream = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
-            while ((count = stream.read(buffer)) != -1) out.write(buffer, 0, count);
+            while ((count = stream.read(buffer)) != -1) {
+                if (out.size() + count > 16 * 1024 * 1024) throw new Exception("Plik przekracza 16 MB");
+                out.write(buffer, 0, count);
+            }
             return out.toString(StandardCharsets.UTF_8.name());
         }
     }
@@ -568,16 +598,45 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode != PICK_FILE) return;
+        if (loading) { status.setText("Poczekaj na zakończenie synchronizacji"); return; }
+        Uri uri=data.getData();
+        loading=true;
+        status.setText("Wczytywanie pliku…");
+        new Thread(() -> {
+            try {
+                JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
+                runOnUiThread(() -> { loading=false; if (!isDestroyed()) importFile(next); });
+            } catch (Exception e) {
+                runOnUiThread(() -> { loading=false; status.setText("Nie udało się odczytać pliku JSON."); });
+            }
+        }).start();
+    }
+
+    private void importFile(JSONObject next) {
         try {
-            Uri uri = data.getData();
-            JSONObject next = new JSONObject(read(getContentResolver().openInputStream(uri)));
+            if (PrivateVotes.KIND.equals(next.optString("kind"))) {
+                if (!DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url",DEFAULT_FEED))
+                        || syncNote.equals("Z pliku · ")) throw new Exception("Najpierw odśwież domyślne prognozy");
+                if (forecast == null) throw new Exception("Brak prognozy");
+                JSONObject candidate = new JSONObject(forecast.toString());
+                PrivateVotes.clear(candidate);
+                int added = PrivateVotes.apply(candidate,next,Instant.now());
+                if (added == 0) throw new Exception("Brak nowych głosów przed meczem");
+                getPreferences(MODE_PRIVATE).edit().putString(PrivateVotes.CACHE,next.toString()).apply();
+                forecast = candidate;
+                if ("default".equals(getPreferences(MODE_PRIVATE).getString("forecast_origin","")))
+                    ForecastLog.capture(this,forecast,fixtures,recentGames);
+                selectTab(0);
+                android.widget.Toast.makeText(this, "Wczytano głosy SPLOT · "+added, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (next.optInt("schema_version") < 1 || next.optInt("schema_version") > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy format");
             PointCheck.clear(next);
             forecast = next;
-            rememberBallots(next);
-            getPreferences(MODE_PRIVATE).edit().putString("ballots_v1", new JSONObject(ballots).toString()).apply();
             prepareRound();
-            getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).apply();
+            JSONObject imported=PrivateVotes.fromImport(next,Instant.now());
+            if (imported!=null) getPreferences(MODE_PRIVATE).edit().putString(PrivateVotes.CACHE,imported.toString()).apply();
+            getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).putString("forecast_origin","file").apply();
             selectedTab = 0;
             syncNote = "Z pliku · ";
             render();

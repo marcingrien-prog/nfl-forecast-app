@@ -46,6 +46,14 @@ class Freeze(unittest.TestCase):
         self.tail['games']=[fixture('2026_15_CC_EE',20,21)]
         with self.assertRaises(ValueError):weekly.plan(self.tail,self.t1)
 
+    def test_private_mobile_package_matches_future_games_only(self):
+        self.assertEqual(self.save(self.t1),1)
+        package=json.loads((self.path.parent/'mobile'/self.path.name).read_text())
+        self.assertEqual(package['kind'],'splot_private_v1')
+        self.assertEqual(package['recorded_utc'],self.t1.isoformat())
+        self.assertEqual(package['entries'],{self.ids[1]:dict(
+            kickoff_utc=weekly.kickoff(self.games[1]).isoformat(), votes=self.votes[self.ids[1]])})
+
     def test_partial_after_thursday(self):
         self.games[0].update(home_score='24',away_score='7')
         self.assertEqual(weekly.plan(self.tail,self.t1)[2],{self.ids[1]})

@@ -8,9 +8,17 @@ Od wersji 0.2.2 szczegóły meczu pokazują osobno szanse według Elo i modelu s
 
 W zakładce Actions uruchom ręcznie `Build Android APK` tylko do testów. Po udanej kompilacji pobierz artefakt `nfl-forecast-lab-debug-apk`. To wersja podpisana kluczem debug runnera; kolejne kompilacje mogą mieć inny klucz, więc instalacja nowej wersji może wymagać odinstalowania poprzedniej. Do zwykłych aktualizacji używaj podpisanego wydania. Aplikacja wymaga Androida 8.0 lub nowszego.
 
+## Wersja 0.9.9
+
+Widok listy i karty z kaskami przełącza się obok numeru kolejki. Aplikacja pamięta wybór. Podsumowanie wskazuje liczbę dostępnych prognoz, kompletnych raportów obu stron i pełnych głosowań dla kwalifikujących się meczów. Braki można odfiltrować. Terminarz i wyniki używają czasu polskiego. Przy potwierdzonej zmianie godziny starszy typ znika do czasu aktualizacji prognozy. Dane wstępne są oznaczane.
+
+Po udanym obliczeniu generator zapisuje w prywatnym repozytorium dodatkowy plik `seven/ballots/mobile/RRRR_KK.json`. Nie przenoś go do publicznego repozytorium. Najnowszy pakiet trafia do kolejnego prywatnego wydania. Do już zainstalowanej wersji 0.9.9 można go dodać w sekcji Informacje, wybierając „Wczytaj prognozę lub pakiet SPLOT”. Pakiet obejmuje godziny i głosy, a prognozy nadal są pobierane online. Wymagamy zgodnego meczu, kolejki i terminu. Nie wczytujemy zakończonych głosowań ani nie zmieniamy historycznych typów. Brak pliku oznacza użycie zwykłego modelu. Po przejściu z wcześniejszej wersji bezpiecznie wczytaj ponownie potrzebny pakiet, bo stary indeks głosów nie zawierał godzin.
+
+Testy logiki wykonuje `gradle :app:testReleaseUnitTest`. Generator sprawdza się przez `python -B seven/test_weekly.py`. Przed wydaniem sprawdź oba widoki na 320 i 411 dp, większą czcionkę, import, utratę sieci i przejście przez godzinę rozpoczęcia.
+
 ## Wydania z trwałym podpisem
 
-Workflow `Build signed private release` buduje APK tylko po ręcznym uruchomieniu. Używa dwóch sekretów prywatnego repozytorium: `NFL_KEYSTORE_B64` (plik JKS zakodowany w Base64) i `NFL_SIGNING_PASSWORD`. Klucz wewnątrz JKS ma alias `nflforecast`, a hasło klucza jest takie samo jak hasło magazynu. Workflow numeruje kolejne wydania przez `versionCode`, korzystając z numeru uruchomienia, oraz sprawdza certyfikat podpisu. Plik JKS i hasło nie mogą trafić do Git; potrzebna jest też niezależna kopia zapasowa, ponieważ utrata klucza uniemożliwi zwykłą aktualizację aplikacji. [Zasady podpisywania Androida](https://developer.android.com/studio/publish/app-signing).
+Workflow `Build signed private release` buduje APK ręcznie lub po zmianie znacznika wersji na głównej gałęzi. Używa dwóch sekretów prywatnego repozytorium: `NFL_KEYSTORE_B64` (plik JKS zakodowany w Base64) i `NFL_SIGNING_PASSWORD`. Klucz wewnątrz JKS ma alias `nflforecast`, a hasło klucza jest takie samo jak hasło magazynu. Workflow numeruje kolejne wydania przez `versionCode`, korzystając z numeru uruchomienia, oraz sprawdza certyfikat podpisu. Plik JKS i hasło nie mogą trafić do Git; potrzebna jest też niezależna kopia zapasowa, ponieważ utrata klucza uniemożliwi zwykłą aktualizację aplikacji. [Zasady podpisywania Androida](https://developer.android.com/studio/publish/app-signing).
 
 Źródło danych: nflverse i Lee Sharpe, [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). Prognozy i wskaźniki wyliczono z danych źródłowych. Kod aplikacji pozostaje w tym prywatnym repozytorium, a publicznie dostępny jest tylko feed prognoz i jego kod przeliczania.
 

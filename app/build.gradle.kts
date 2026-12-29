@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NFL_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.9.8"
+        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.9.9"
     }
 
     val keystorePath = System.getenv("NFL_RELEASE_KEYSTORE")
@@ -47,6 +47,22 @@ val decodeBlitz by tasks.registering {
         }
     }
 }
+// Only a derived, dated private ballot packet may accompany a build.
+val mobileDir = layout.buildDirectory.dir("generated/privateBallots")
+val packVotes by tasks.registering {
+    val packets = rootProject.fileTree("seven/ballots/mobile") { include("*.json") }
+    inputs.files(packets)
+    outputs.dir(mobileDir)
+    doLast {
+        val dir = mobileDir.get().asFile
+        dir.mkdirs()
+        val out = dir.resolve("splot_mobile.json")
+        val latest = packets.files.maxByOrNull { it.name }
+        if (latest == null) out.delete() else latest.copyTo(out, overwrite = true)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(mobileDir)
+tasks.named("preBuild").configure { dependsOn(packVotes) }
 android.sourceSets.getByName("main").assets.srcDir(blitzDir)
 tasks.named("preBuild").configure { dependsOn(decodeBlitz) }
 

@@ -21,6 +21,29 @@ public class GameDetailActivity extends Activity {
     private LinearLayout statistics;
     private JSONObject game;
     private String snapshot;
+    private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable expire = new Runnable() {
+        @Override public void run() {
+            if (game == null || isFinishing()) return;
+            java.time.Instant at = GameCalendar.expiry(game);
+            if (at == null) return;
+            long left = java.time.Duration.between(java.time.Instant.now(), at).toMillis();
+            if (left <= 0) {
+                Toast.makeText(GameDetailActivity.this, "Minął termin rozpoczęcia meczu.", Toast.LENGTH_SHORT).show();
+                finish();
+            } else clock.postDelayed(this, Math.min(left, 60_000L));
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        expire.run();
+    }
+
+    @Override protected void onPause() {
+        clock.removeCallbacks(expire);
+        super.onPause();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -72,6 +95,10 @@ public class GameDetailActivity extends Activity {
         Blitz.center(this,content,round+"   ·   "+MatchDesign.dateLine(game),Ui.WHITE);
         Ui.gap(content,this,6);
         Blitz.teams(this,content,game,true);
+        if (pick.voted && game.optBoolean("private_seven"))
+            content.addView(Ui.text(this,"Głosy SPLOT z prywatnego pliku",14,Ui.CYAN,true));
+        if ("REG".equals(game.optString("game_type","REG")) && !RoundHealth.complete(game,java.time.Instant.now()))
+            content.addView(Ui.text(this,"Brak kompletu aktualnych raportów obu drużyn. Korekta za skład jest nieaktywna.",14,Ui.MUTED,false));
         Ui.gap(content,this,8);
         if(rating.available){
             String lead=pHome==.5?"Równe szanse":"Przewaga "+MatchDesign.teamName(pHome>.5?home:away)+"  "+String.format(MatchDesign.PL,"%.1f pkt proc.",Math.abs(Math.round(pHome*1000)-Math.round((1-pHome)*1000))/10.0);

@@ -63,8 +63,8 @@ final class PerformancePanel {
             Ui.gap(content,ctx,8);
         }
         report = optionsData[source];
-        String hint = source==2 ? "Model bazowy przed kolejką, bez SPLOT i korekt składu."
-                : (source==0 ? "Ostatni" : "Pierwszy") + " zapis na tym telefonie przed meczem. Uwzględnia skład i SPLOT, gdy były dostępne.";
+        String hint = source==2 ? "Model bazowy bez SPLOT i korekt. W play-offach zapisujemy każdy mecz osobno."
+                : (source==0 ? "Ostatni" : "Pierwszy") + " zapis na tym telefonie przed meczem. Zależy od czasu odświeżenia i wczytanych głosów.";
         if(first==null && last==null)hint+=" Typy telefonu pojawią się po zapisaniu prognoz przed meczem i powiązaniu ich z raportem.";
         content.addView(Ui.text(ctx,hint,13,Ui.MUTED,false));
         Ui.gap(content,ctx,12);

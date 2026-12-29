@@ -21,6 +21,8 @@ final class GameCalendar {
             + " LA LAR LAC LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS WSH ";
     final JSONArray results = new JSONArray();
     final JSONArray fixtures = new JSONArray();
+    // Retain unscored starts for conflict checks even when they are no longer upcoming.
+    private final List<JSONObject> started = new ArrayList<>();
     final Map<String,JSONObject> lines = new HashMap<>();
 
     private static ArrayList<String> csvFields(String line) {
@@ -76,9 +78,16 @@ final class GameCalendar {
             if (home) {
                 if (season > latest) { latest = season; scores.clear(); }
                 scores.add(item);
-            } else if (named(item) && item.optInt("week") > 0 && upcoming(item, now)) {
+            } else if (named(item) && item.optInt("week") > 0) {
                 String id = item.optString("game_id");
                 if (id.isEmpty()) continue;
+                item.put("schedule_checked_utc", now.toString());
+                if (!upcoming(item, now)) {
+                    Instant known = expiry(item);
+                    if (item.has("kickoff_utc") && known != null && known.isAfter(now.minusSeconds(7 * 86400L)))
+                        calendar.started.add(item);
+                    continue;
+                }
                 if (index.containsKey("gametime")) item.put("gametime", row.get(index.get("gametime")));
                 if (index.containsKey("spread_line")) item.put("spread_line", row.get(index.get("spread_line")));
                 calendar.lines.put(id, calendar.lines.containsKey(id) ? null : item);
@@ -87,14 +96,32 @@ final class GameCalendar {
         for (JSONObject entry : calendar.lines.values()) {
             if (entry == null) continue;
             JSONObject fixture = new JSONObject();
-            for (String key : new String[]{"game_id","season","week","game_type","home_team","away_team","gameday","kickoff_utc"}) {
+            for (String key : new String[]{"game_id","season","week","game_type","home_team","away_team","gameday","kickoff_utc","schedule_checked_utc"}) {
                 if (entry.has(key)) fixture.put(key, entry.get(key));
             }
             calendar.fixtures.put(fixture);
         }
-        scores.sort((a,b) -> b.optString("gameday").compareTo(a.optString("gameday")));
+        scores.sort(Comparator.comparing(GameCalendar::expiry,
+                Comparator.nullsLast(Comparator.reverseOrder())));
         for (int i = 0; i < Math.min(32, scores.size()); i++) calendar.results.put(scores.get(i));
         return calendar;
+    }
+
+    JSONArray snapshot() {
+        JSONArray rows = new JSONArray();
+        for (int i=0; i<fixtures.length(); i++) rows.put(fixtures.optJSONObject(i));
+        for (JSONObject g : started) rows.put(g);
+        return rows;
+    }
+
+    private static boolean sameSlot(JSONObject game, JSONObject fixture) {
+        if (!game.optString("home_team").equals(fixture.optString("home_team")) ||
+                !game.optString("away_team").equals(fixture.optString("away_team"))) return false;
+        Instant feedTime = RosterStatus.parse(game.optString("kickoff_utc"));
+        Instant scheduled = RosterStatus.parse(fixture.optString("kickoff_utc"));
+        if (scheduled == null && feedTime == null)
+            return game.optString("gameday").equals(fixture.optString("gameday"));
+        return scheduled != null && scheduled.equals(feedTime);
     }
 
     static Instant expiry(JSONObject game) {
@@ -125,10 +152,26 @@ final class GameCalendar {
             JSONObject result = results.optJSONObject(i);
             if (result != null) seen.add(result.optString("game_id"));
         }
+        Map<String,JSONObject> slots = new HashMap<>();
+        for (int i=0; i<fixtures.length(); i++) {
+            JSONObject slot = fixtures.optJSONObject(i);
+            if (slot != null) slots.put(slot.optString("game_id"), slot);
+        }
+        Instant calculated = feed == null ? null : RosterStatus.parse(feed.optString("source_retrieved_utc"));
         JSONArray games = feed == null ? null : feed.optJSONArray("games");
         for (int i = 0; games != null && i < games.length(); i++) {
             JSONObject game = games.optJSONObject(i);
-            if (game == null || !upcoming(game, now)) continue;
+            if (game == null) continue;
+            String id = game.optString("game_id");
+            JSONObject fixture = slots.get(id);
+            if (fixture != null && !sameSlot(game, fixture)) {
+                Instant checked = RosterStatus.parse(fixture.optString("schedule_checked_utc"));
+                // A revised fixture suspends a stale pick. Never transplant its probability.
+                if (checked == null || calculated == null || calculated.isAfter(now) ||
+                        !calculated.isAfter(checked)) continue;
+                if (!upcoming(game, now)) seen.add(id);
+            }
+            if (!upcoming(game, now)) continue;
             double p = game.optDouble("prob_home");
             if (p >= 0 && p <= 1 && seen.add(game.optString("game_id"))) round.ready.add(game);
         }
