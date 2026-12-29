@@ -104,9 +104,11 @@ nodes = capture("countdown")
 adb("shell","pm","grant",APP,"android.permission.POST_NOTIFICATIONS")
 tap(find(nodes,"Powiadom o zmianie składu"),"Powiadom o zmianie składu")
 nodes = capture("watching")
-assert any(n["content-desc"] == "Wyłącz powiadomienia" for n in nodes)
+assert any(n["content-desc"] == "Wyłącz powiadomienia" for n in nodes), texts(nodes)
 jobs=adb("shell","dumpsys","jobscheduler").decode()
-assert "pl.nflforecastlab/.MatchAlerts" in jobs or "pl.nflforecastlab.MatchAlerts" in jobs
+registered=[x for x in jobs.splitlines() if "MatchAlerts" in x]
+print("Registered background checks", registered[:3], flush=True)
+assert registered, "Missing pending MatchAlerts job"
 tap(nodes, "Wyłącz powiadomienia")
 back()
 nodes = capture("again")
