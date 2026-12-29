@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 7, 0, 3);
         header=Ui.row(this);
-        status = Ui.text(this, "", 14, Ui.MUTED, false);
+        status = Ui.text(this, "", 12, Ui.MUTED, false);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(Ui.dp(this,6),0,0,0);
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -254,11 +254,19 @@ public class MainActivity extends Activity {
         scroll.scrollTo(0, 0);
     }
 
-    private void renderForecasts() {
-        boolean standard = DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))
+    private boolean usesDefaultSchedule() {
+        return DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))
                 && !"Z pliku · ".equals(syncNote);
-        GameCalendar.Round round = GameCalendar.select(forecast, standard ? fixtures : new JSONArray(),
-                recentGames, Instant.now());
+    }
+
+    private GameCalendar.Round currentRound(Instant now) {
+        return GameCalendar.select(forecast, usesDefaultSchedule() ? fixtures : new JSONArray(),
+                recentGames, now);
+    }
+
+    private void renderForecasts() {
+        boolean standard = usesDefaultSchedule();
+        GameCalendar.Round round = currentRound(Instant.now());
         nextChange = round.nextChange;
         if (round.ready.isEmpty()) {
             if (round.waiting.isEmpty()) {
@@ -346,8 +354,21 @@ public class MainActivity extends Activity {
     private void renderInformation() {
         content.addView(MatchDesign.heading(this, "Informacje", 26));
         Ui.gap(content, this, 8);
-        content.addView(Ui.text(this, "Prywatna aplikacja przygotowana z pomocą ChatGPT. Bez kont, kursów i zakładów.", 14, Ui.MUTED, false));
-        Ui.gap(content, this, 18);
+        TextView layout = dataAction("Widok meczów  ·  "
+                + (MatchSchedule.compact(this) ? "Lista kompaktowa" : "Karty z kaskami") + "  ▾");
+        layout.setOnClickListener(v -> MatchSchedule.chooseLayout(this, this::render));
+        content.addView(layout);
+        Instant now = Instant.now();
+        GameCalendar.Round round = currentRound(now);
+        if (!round.ready.isEmpty()) {
+            RoundHealth health = new RoundHealth(round.ready, now);
+            String summary = "Prognozy  " + round.ready.size() + "/" + (round.ready.size()+round.waiting.size());
+            if (health.regular>0) summary += "\n" + health.label();
+            TextView coverage = Ui.text(this, summary, 15, Ui.MUTED, false);
+            coverage.setContentDescription(summary.replace("/", " z ").replace(" · ", ". "));
+            content.addView(coverage);
+            Ui.gap(content, this, 8);
+        }
         boolean comparison=getPreferences(MODE_PRIVATE).getBoolean(PointCheck.ENABLED,false);
         TextView mode=dataAction("Korekta punktowa  ·  "+(comparison?"Włączona":"Wyłączona"));
         mode.setTextColor(comparison ? Ui.CYAN : Ui.MINT);
@@ -393,7 +414,7 @@ public class MainActivity extends Activity {
         });
         content.addView(importButton);
         if (getPreferences(MODE_PRIVATE).contains(PrivateVotes.CACHE) || hasPrivateVotes()) {
-            TextView clear = dataAction("Odłącz prywatne głosy SPLOT");
+            TextView clear = dataAction("Odłącz głosy SPLOT");
             clear.setOnClickListener(v -> {
                 getPreferences(MODE_PRIVATE).edit().remove(PrivateVotes.CACHE).putBoolean("ignoreBundledVotes",true).apply();
                 PrivateVotes.clear(forecast);
@@ -571,7 +592,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.9.9");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.9.10");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());

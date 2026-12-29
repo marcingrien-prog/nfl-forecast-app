@@ -1,88 +1,72 @@
-name: Private Android UI check
+name: Android home screen check
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/ui-check.yml']
+    paths: ['.github/workflows/ui-check.yml', 'tests/home_preview.py']
+permissions:
+  contents: read
 jobs:
   preview:
-    if: github.event.repository.private == true
-    permissions:
-      contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 14
     steps:
-      - uses: actions/checkout@v4
-      - name: Load signed version 0.9.7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Build candidate and fetch reference APKs
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: Check private release on Android 14
-        if: github.event_name == 'push' && github.event.repository.private == true
-        timeout-minutes: 8
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/private-builds/28
+          git show FETCH_HEAD:nfl-prognozy.apk > original.apk
+          echo "a2126ddc8dd7e364b9a2111cd1d7b73d14850624e849ff0d5781222fa54ccb02  original.apk" | sha256sum --check
+          curl -fLsS --retry 3 'https://github.com/marcingrien-prog/nfl-forecast-app/releases/download/v0.9.9-build.59/nfl-forecast-lab.apk' -o previous.apk
+          echo "6e869555e20d2211841794d41e899833e234864d01f58ab430d64e1c50854b09  previous.apk" | sha256sum --check
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Exercise the home screen on an Android 14 emulator
+        timeout-minutes: 10
         run: |
-          set -eu
+          set -euo pipefail
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          sudo setfacl -m u:"$USER":rw /dev/kvm || sudo chown "$USER" /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" > "$RUNNER_TEMP/sdk.log"
           export ANDROID_USER_HOME="$HOME/.android"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n nfl -k "system-images;android-34;google_apis;x86_64" --force
+          avdmanager create avd -n nfl -k "system-images;android-34;google_apis;x86_64" --force <<< "no"
           if [ ! -f "$ANDROID_AVD_HOME/nfl.ini" ]; then
             dir=$(find "$HOME" -type d -name nfl.avd -print -quit)
             test -n "$dir"
             printf 'path=%s\ntarget=android-34\n' "$dir" > "$ANDROID_AVD_HOME/nfl.ini"
           fi
-          emulator -list-avds
           emulator -avd nfl -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
           pid=$!
+          trap 'kill "$pid" || true' EXIT
           sleep 5
           kill -0 "$pid" || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
-          trap 'adb emu kill || true' EXIT
-          timeout 160 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
-          adb shell wm size 720x1600
-          adb shell wm density 320
-          adb shell input keyevent 82
-          adb shell settings put global auto_time 0
-          adb root || true
-          adb wait-for-device
-          adb shell date
-          git fetch origin private-builds/26
-          git show FETCH_HEAD:nfl-prognozy.apk > previous.apk
-          adb install previous.apk
-          for attempt in {1..12}; do
-            git fetch origin private-builds/27 && break
-            sleep 5
-          done
-          git show FETCH_HEAD:nfl-prognozy.apk > test.apk
-          adb install -r test.apk
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell cmd connectivity airplane-mode enable
-          sleep 3
-          adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 5
+          timeout 190 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell cmd statusbar collapse
-          adb shell am start -W -n pl.nflforecastlab/.MainActivity
-          sleep 6
-          adb shell dumpsys window | grep mCurrentFocus || true
-          adb exec-out screencap -p > screen-initial.png
-          status=0
-          python3 tests/screens.py --offline || status=$?
-          adb shell cmd connectivity airplane-mode disable
-          adb shell svc data enable
-          adb shell svc wifi enable
-          sleep 8
-          python3 tests/screens.py || status=$?
-          export GIT_INDEX_FILE="$RUNNER_TEMP/screens.index"
-          for file in screen-*.png; do
-            if [ $(stat -c%s "$file") -gt 990000 ]; then
-              split -b 800000 -d "$file" "$file.part"
-              for piece in "$file".part*; do git update-index --add --cacheinfo 100644,$(git hash-object -w "$piece"),"$piece"; done
-            fi
-            git update-index --add --cacheinfo 100644,$(git hash-object -w "$file"),"$file"
-          done
-          rev=$(git commit-tree "$(git write-tree)" -m "Private Android preview for $GITHUB_SHA")
-          git push origin "$rev:refs/heads/private-screens/$GITHUB_RUN_NUMBER"
-          exit "$status"
+          adb shell settings put system screen_off_timeout 600000
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          python3 tests/home_preview.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: android-home
+          path: home-check/*.png
+          retention-days: 7
+          if-no-files-found: warn

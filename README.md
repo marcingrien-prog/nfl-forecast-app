@@ -12,9 +12,9 @@ Po pierwszej udanej publikacji pobierz [podpisany APK](https://github.com/marcin
 
 Plik `SHA256SUMS.txt` przy wydaniu służy do sprawdzenia pobranego pliku. Workflow `Build Android APK` przygotowuje wyłącznie wersję testową z osobnym podpisem.
 
-## Wersja 0.9.9
+## Wersja 0.9.10
 
-Widok listy i karty z kaskami przełącza się obok numeru kolejki. Aplikacja pamięta wybór. Podsumowanie wskazuje liczbę dostępnych prognoz, kompletnych raportów obu stron i pełnych głosowań dla kwalifikujących się meczów. Braki można odfiltrować. Terminarz i wyniki używają czasu polskiego. Przy potwierdzonej zmianie godziny starszy typ znika do czasu aktualizacji prognozy. Dane wstępne są oznaczane.
+Terminarz domyślnie pokazuje duże karty z kaskami i procentami. W zakładce Info wybierz „Widok meczów”, żeby przełączyć widok na listę kompaktową. Aplikacja pamięta wybór. W Info znajdziesz również liczbę dostępnych prognoz, kompletnych raportów obu drużyn i pełnych głosowań SPLOT. Braki można odfiltrować. Terminarz i wyniki używają czasu polskiego. Przy potwierdzonej zmianie godziny starszy typ znika do czasu aktualizacji prognozy. Dane wstępne są oznaczane.
 
 Generator [Weekly SPLOT ballots](.github/workflows/seven.yml) uruchamia się przy upublicznieniu projektu, według harmonogramu i na żądanie. Po udanym obliczeniu zapisuje do repozytorium głosy i [pakiet dla Androida](seven/ballots/mobile) o nazwie `RRRR_KK.json`. Obliczenia i wydanie APK przebiegają niezależnie. Wersja instalacyjna zawiera najnowszy pakiet dostępny w momencie pobrania kodu do budowania. Jeśli głosy pojawią się później, pobierz plik JSON dla właściwej kolejki. W aplikacji od 0.9.9 wybierz „Informacje” i „Wczytaj prognozę lub pakiet SPLOT”.
 

@@ -19,8 +19,19 @@ final class MatchSchedule {
     private static final String COMPACT = "compact_schedule_v1";
 
     static boolean compact(Activity a) {
-        return a.getPreferences(Activity.MODE_PRIVATE).getBoolean(COMPACT,true);
+        return a.getPreferences(Activity.MODE_PRIVATE).getBoolean(COMPACT,false);
     }
+    static void chooseLayout(Activity a, Runnable redraw) {
+        new AlertDialog.Builder(a).setTitle("Widok meczów")
+                .setSingleChoiceItems(new String[]{"Karty z kaskami", "Lista kompaktowa"},
+                        compact(a) ? 1 : 0, (dialog, index) -> {
+                            a.getPreferences(Activity.MODE_PRIVATE).edit()
+                                    .putBoolean(COMPACT, index == 1).apply();
+                            dialog.dismiss();
+                            redraw.run();
+                        }).show();
+    }
+
     private int filter;
 
     interface OpenGame {
@@ -52,7 +63,6 @@ final class MatchSchedule {
 
 
         java.time.Instant now = java.time.Instant.now();
-        RoundHealth health = new RoundHealth(upcoming, now);
         List<JSONObject> shown = new ArrayList<>();
         int total = 0;
         String warning = "";
@@ -90,32 +100,14 @@ final class MatchSchedule {
         LinearLayout overview=Ui.row(a);
         TextView week=Blitz.title(a,title,20,Ui.WHITE);
         overview.addView(Blitz.fit(week,11,21,0),new LinearLayout.LayoutParams(0,Ui.dp(a,38),1));
-        TextView viewMode=Ui.text(a,compact(a) ? "Widok listy  ▾" : "Widok kart  ▾",15,Ui.CYAN,true);
-        viewMode.setMinHeight(Ui.dp(a,48));
-        viewMode.setGravity(Gravity.CENTER);
-        viewMode.setFocusable(true);
-        viewMode.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("Widok spotkań")
-                .setSingleChoiceItems(new String[]{"Lista kompaktowa","Karty z kaskami"},compact(a)?0:1,(d,i)->{
-                    a.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean(COMPACT,i==0).apply();
-                    d.dismiss();
-                    redraw.run();
-                }).show());
-        overview.addView(viewMode);
+        int scheduled = upcoming.size() + waiting.size();
+        TextView count=Ui.text(a,forecast.optInt("season")+"   ·   "+shown.size()+" z "+scheduled+"  ",15,Blitz.GOLD,true);
+        count.setContentDescription("Sezon "+forecast.optInt("season")+". Widoczne prognozy: "+shown.size()+" z "+scheduled+" spotkań.");
+        overview.addView(count);
         content.addView(overview);
-        LinearLayout summary=Ui.column(a);
-        summary.setBackground(Ui.background(0xF3112539,12,a));
-        int pad=Ui.dp(a,11);
-        summary.setPadding(pad,pad,pad,pad);
-        String count = "Sezon "+forecast.optInt("season")+"   ·   Prognozy  "+upcoming.size()+"/"+(upcoming.size()+waiting.size());
-        summary.addView(Ui.text(a,count,15,Ui.WHITE,true));
-        if (health.regular>0) {
-            TextView label=Ui.text(a,health.label(),14,Ui.MUTED,false);
-            label.setContentDescription(health.reports+" z "+health.regular+" meczów z kompletem raportów. "
-                    +health.voted+" z "+health.eligible+" głosowań SPLOT dla meczów poniżej 65 procent.");
-            summary.addView(label);
-        }
+        content.addView(header);
         if (forecast.optJSONObject("provisional") != null) {
-            summary.addView(Ui.text(a,"Prognozy wstępne · czekamy na wyniki lub zapis akcji poprzednich meczów.",14,AMBER,true));
+            content.addView(Ui.text(a,"Prognozy wstępne · czekamy na dane z poprzednich meczów.",14,AMBER,true));
         }
         if (filter!=0) {
             TextView remove=Ui.text(a,FILTERS[filter]+"  ·  "+shown.size()+"    ×  Wyczyść",14,Ui.CYAN,true);
@@ -123,10 +115,8 @@ final class MatchSchedule {
             remove.setGravity(Gravity.CENTER_VERTICAL);
             remove.setFocusable(true);
             remove.setOnClickListener(v->{ filter=0; redraw.run(); });
-            summary.addView(remove);
+            content.addView(remove);
         }
-        content.addView(summary);
-        content.addView(header);
         if (ranking) {
             content.addView(Ui.text(a, "Według szans faworyta w całej kolejce.", 13, Ui.MUTED, false));
             Ui.gap(content, a, 10);
@@ -255,8 +245,6 @@ final class MatchSchedule {
         else if (pick.missing) note = "Typ modelu · brak głosów SPLOT";
         if (list && pick.voted && !pick.switched)
             note = pick.label + (pick.changed ? " · inny niż faworyt" : "");
-        if (list && pick.voted && game.optBoolean("private_seven"))
-            note += " · z pliku";
         RosterStatus status = RosterStatus.of(game);
         RosterOdds odds = new RosterOdds(game, java.time.Instant.now());
         if (r.available && odds.home != odds.base) {
