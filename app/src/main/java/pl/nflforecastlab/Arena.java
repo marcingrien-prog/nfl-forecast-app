@@ -88,7 +88,7 @@ final class Arena {
         v.setAdjustViewBounds(true);
         v.setImageBitmap(art(a,"banner"));
         v.setContentDescription("NFL Prognozy · GPT");
-        content.addView(v,new LinearLayout.LayoutParams(-1,MatchSchedule.compact(a)?Ui.dp(a,76):-2));
+        content.addView(v,new LinearLayout.LayoutParams(-1,-2));
     }
 
     static abstract class Layer extends Drawable {
