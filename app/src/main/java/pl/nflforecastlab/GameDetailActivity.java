@@ -95,8 +95,7 @@ public class GameDetailActivity extends Activity {
         Blitz.center(this,content,round+"   ·   "+MatchDesign.dateLine(game),Ui.WHITE);
         Ui.gap(content,this,6);
         Blitz.teams(this,content,game,true);
-        if (pick.voted && game.optBoolean("private_seven"))
-            content.addView(Ui.text(this,"Głosy SPLOT z prywatnego pliku",14,Ui.CYAN,true));
+        if (rating.available) GameInsights.render(this,content,game,pick,snapshot,getIntent().getBooleanExtra("default_source",false));
         if ("REG".equals(game.optString("game_type","REG")) && !RoundHealth.complete(game,java.time.Instant.now()))
             content.addView(Ui.text(this,"Brak kompletu aktualnych raportów obu drużyn. Korekta za skład jest nieaktywna.",14,Ui.MUTED,false));
         Ui.gap(content,this,8);
@@ -109,7 +108,6 @@ public class GameDetailActivity extends Activity {
                 Blitz.center(this,content,String.format(MatchDesign.PL,"Korekta punktowa · %s  %.1f%% → %.1f%%",
                         pick.winner,100*(host?first:1-first),100*(host?last:1-last)),Ui.MUTED);
             }
-            if(pick.switched||pick.changed||pick.missing)Blitz.center(this,content,pick.explanation,Ui.WHITE);
             if(rating.lastWeek)Blitz.center(this,content,rating.warning,Blitz.GOLD);
         }else Blitz.center(this,content,"Brak prognozy",Ui.MUTED);
 
@@ -140,7 +138,7 @@ public class GameDetailActivity extends Activity {
         LinearLayout reasons=Ui.column(this);
         if(rating.available)renderReasons(reasons,pHome,away,home,rating,pick,game.optJSONObject("analysis"));
         renderPregameAnalysis(reasons,game.optJSONObject("analysis"));
-        if(reasons.getChildCount()>0)disclosure("Uzasadnienie typu",reasons,null,Ui.WHITE);
+        if(reasons.getChildCount()>0)disclosure("Szczegółowe uzasadnienie",reasons,null,Ui.WHITE);
         if(rating.available){
             statistics=Ui.column(this);
             disclosure("Dane modeli",statistics,()->renderStatistics(away,home,awayPoints,homePoints,playoffRound),Ui.WHITE);

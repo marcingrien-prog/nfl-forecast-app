@@ -6,6 +6,7 @@ import java.util.Locale;
 final class SevenPick {
     private static final String[] KEYS = {"v1", "v4", "v5", "v6", "v7", "v8", "v12"};
     final String winner, label, explanation;
+    final int homeVotes, awayVotes;
     final boolean voted, changed, missing, switched;
     final String original, alternative;
     final PointCheck comparison;
@@ -33,6 +34,8 @@ final class SevenPick {
             }
         }
         voted = h + a == 7;
+        homeVotes = voted ? h : 0;
+        awayVotes = voted ? a : 0;
         missing = eligible && !voted;
         java.time.Instant now=java.time.Instant.now();
         double before = RosterOdds.rosterOnly(game,now);

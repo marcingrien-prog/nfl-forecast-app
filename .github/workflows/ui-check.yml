@@ -22,15 +22,8 @@ jobs:
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
-      - name: Build candidate and fetch reference APKs
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin refs/heads/private-builds/28
-          git show FETCH_HEAD:nfl-prognozy.apk > original.apk
-          echo "a2126ddc8dd7e364b9a2111cd1d7b73d14850624e849ff0d5781222fa54ccb02  original.apk" | sha256sum --check
-          curl -fLsS --retry 3 'https://github.com/marcingrien-prog/nfl-forecast-app/releases/download/v0.9.9-build.59/nfl-forecast-lab.apk' -o previous.apk
-          echo "6e869555e20d2211841794d41e899833e234864d01f58ab430d64e1c50854b09  previous.apk" | sha256sum --check
-          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Build and test candidate
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Exercise the home screen on an Android 14 emulator
         timeout-minutes: 10
         run: |
@@ -59,7 +52,7 @@ jobs:
           adb shell settings put system screen_off_timeout 600000
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global animator_duration_scale 1
           adb shell wm size 720x1600
           adb shell wm density 320
           python3 tests/home_preview.py

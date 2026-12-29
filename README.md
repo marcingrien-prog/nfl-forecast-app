@@ -12,6 +12,15 @@ Po pierwszej udanej publikacji pobierz [podpisany APK](https://github.com/marcin
 
 Plik `SHA256SUMS.txt` przy wydaniu służy do sprawdzenia pobranego pliku. Workflow `Build Android APK` przygotowuje wyłącznie wersję testową z osobnym podpisem.
 
+## Wersja 0.10.0
+
+- W zakładce **Mecze → Strefa** mecz tygodnia ma najmniejszą różnicę szans wśród dostępnych prognoz. Radar pokazuje rozbieżności między modelem a SPLOT, zmianę typu wskutek korekty, przeciwny wybór modeli lub szanse faworyta do 55%. To kryteria przeglądu, bez dodatkowego szacowania ryzyka.
+- **Strefa → Play-off** prowadzi przez 13 własnych wyborów. Rozstawienie opiera się na odsetku zwycięstw w sezonie regularnym. Czterech liderów dywizji wyprzedza pozostałe drużyny, remis liczy się za pół wygranej, a przy równym bilansie decyduje skrót klubu. To uproszczona symulacja. Oficjalne pary są w terminarzu. W kolejnej rundzie najlepszy zespół konferencji gra z najniżej rozstawionym zwycięzcą. Zmiana wyboru usuwa zależne pary. Typy gracza pozostają na telefonie i nie wpływają na model ani trafność.
+- Szczegóły meczu pokazują oświetlenie w barwach gospodarza, nazwę stadionu z terminarza i krótkie zderzenie kasków. Ustawienie systemowe wyłączające animacje jest respektowane. Tła to ilustracje.
+- **Dlaczego taki typ?** porównuje modele i głosy. **Historia szans** pokazuje zmiany bazowego prawdopodobieństwa dla gospodarza przed korektami i głosowaniem. Łączy archiwum z maksymalnie 48 lokalnymi pomiarami dla tego samego terminu. Importowane prognozy korzystają tylko z własnej historii. Wykres powstaje po pierwszej zmianie.
+
+Dane startowe po 16. kolejce 2026 pochodzą z [nflverse](https://github.com/nflverse/nfldata/blob/master/data/games.csv). Aplikacja odświeża terminarz i projekcję przy pobieraniu wyników.
+
 ## Wersja 0.9.10
 
 Terminarz domyślnie pokazuje duże karty z kaskami i procentami. W zakładce Info wybierz „Widok meczów”, żeby przełączyć widok na listę kompaktową. Aplikacja pamięta wybór. W Info znajdziesz również liczbę dostępnych prognoz, kompletnych raportów obu drużyn i pełnych głosowań SPLOT. Braki można odfiltrować. Terminarz i wyniki używają czasu polskiego. Przy potwierdzonej zmianie godziny starszy typ znika do czasu aktualizacji prognozy. Dane wstępne są oznaczane.

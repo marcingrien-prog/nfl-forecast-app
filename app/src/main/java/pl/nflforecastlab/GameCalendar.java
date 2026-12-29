@@ -19,6 +19,7 @@ final class GameCalendar {
     private static final ZoneId EASTERN = ZoneId.of("America/New_York");
     private static final String CLUBS = " ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC"
             + " LA LAR LAC LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS WSH ";
+    String playoffField = "";
     final JSONArray results = new JSONArray();
     final JSONArray fixtures = new JSONArray();
     // Retain unscored starts for conflict checks even when they are no longer upcoming.
@@ -68,6 +69,8 @@ final class GameCalendar {
             if (home && season < latest) continue;
             JSONObject item = new JSONObject();
             for (String column : columns) item.put(column, row.get(index.get(column)));
+            for (String info : new String[]{"stadium","location"})
+                if (index.containsKey(info)) item.put(info,row.get(index.get(info)));
             if (index.containsKey("gametime")) {
                 String time = row.get(index.get("gametime"));
                 try {
@@ -96,11 +99,12 @@ final class GameCalendar {
         for (JSONObject entry : calendar.lines.values()) {
             if (entry == null) continue;
             JSONObject fixture = new JSONObject();
-            for (String key : new String[]{"game_id","season","week","game_type","home_team","away_team","gameday","kickoff_utc","schedule_checked_utc"}) {
+            for (String key : new String[]{"game_id","season","week","game_type","home_team","away_team","gameday","kickoff_utc","schedule_checked_utc","stadium","location"}) {
                 if (entry.has(key)) fixture.put(key, entry.get(key));
             }
             calendar.fixtures.put(fixture);
         }
+        calendar.playoffField = Playoff.projection(scores,latest);
         scores.sort(Comparator.comparing(GameCalendar::expiry,
                 Comparator.nullsLast(Comparator.reverseOrder())));
         for (int i = 0; i < Math.min(32, scores.size()); i++) calendar.results.put(scores.get(i));
@@ -114,7 +118,7 @@ final class GameCalendar {
         return rows;
     }
 
-    private static boolean sameSlot(JSONObject game, JSONObject fixture) {
+    static boolean sameSlot(JSONObject game, JSONObject fixture) {
         if (!game.optString("home_team").equals(fixture.optString("home_team")) ||
                 !game.optString("away_team").equals(fixture.optString("away_team"))) return false;
         Instant feedTime = RosterStatus.parse(game.optString("kickoff_utc"));

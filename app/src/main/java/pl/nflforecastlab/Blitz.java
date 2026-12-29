@@ -65,7 +65,7 @@ final class Blitz {
         LinearLayout row=Ui.row(a);
         int size=full?Math.min(194,(width(a)-32)/2):Math.min(122,(width(a)-96)/2);
         size=Math.max(54,size);
-        if(full)row.setBackground(new BitmapDrawable(a.getResources(),Arena.art(a,"turf")));
+
         for(String code:new String[]{away,home}){
             LinearLayout holder=Ui.column(a);
             holder.setGravity(Gravity.CENTER);
@@ -109,7 +109,12 @@ final class Blitz {
     static void teams(Activity a,LinearLayout box,JSONObject game,boolean full){
         String away=game.optString("away_team"),home=game.optString("home_team");
         SevenPick pick=SevenPick.of(game);double p=RosterOdds.probability(game);
-        box.addView(helmets(a,away,home,pick,full));
+        LinearLayout matchup=helmets(a,away,home,pick,full);
+        if(full){
+            MatchStage.venue(a,box,game);
+            MatchStage.prepare(a,matchup,game,true);
+        }
+        box.addView(matchup);
         LinearLayout row=Ui.row(a);
         for(String code:new String[]{away,home}){
             boolean left=code.equals(away);

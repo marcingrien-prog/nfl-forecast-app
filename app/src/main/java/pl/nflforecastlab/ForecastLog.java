@@ -57,6 +57,13 @@ final class ForecastLog {
                             || snapshot.isBefore(Instant.parse(last.getString("snapshot")))) continue;
                 }
                 records.putString(key,row.toString());
+                ProbabilityHistory trail = new ProbabilityHistory(g, now);
+                String historyKey = ProbabilityHistory.PREFIX + id;
+                trail.restore(store.getString(historyKey, "{}"));
+                trail.saved(store.getString(id, "{}"));
+                trail.saved(store.getString(key, "{}"));
+                trail.saved(row.toString());
+                records.putString(historyKey, trail.serialize());
             } catch (Exception malformed) { /* No dated forecast, no retrospective entry. */ }
         }
         records.apply();

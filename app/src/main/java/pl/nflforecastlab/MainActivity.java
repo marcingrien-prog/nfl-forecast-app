@@ -99,6 +99,9 @@ public class MainActivity extends Activity {
     private Instant nextChange;
     private String calendarStatus;
     private int selectedTab = 0;
+    private int centerPage;
+    private String playoffField = "";
+    private Object backAction;
     private final java.util.Set<String> expandedTopics = new java.util.HashSet<>();
     private String syncNote = "";
     private boolean loading = false;
@@ -168,10 +171,23 @@ public class MainActivity extends Activity {
             String savedSchedule = getPreferences(MODE_PRIVATE).getString("fixtures_v2", null);
             if (savedSchedule != null) fixtures = new JSONArray(savedSchedule);
         } catch (Exception ignored) { /* Fall back to the bundled schedule. */ }
-        if (fixtures.length() == 0) {
+        playoffField=getPreferences(MODE_PRIVATE).getString("playoff_field_v1","");
+        if (fixtures.length()==0 || playoffField.isEmpty()) {
             try {
-                fixtures = GameCalendar.parse(read(getAssets().open("initial_schedule.csv")),
-                        Instant.parse("2026-12-29T07:02:24.340621Z")).fixtures;
+                GameCalendar initial=GameCalendar.parse(read(getAssets().open("initial_schedule.csv")),
+                        Instant.parse("2026-12-29T07:02:24.340621Z"));
+                if (fixtures.length()==0) fixtures=initial.fixtures;
+                else {
+                    // Upgrade old cached schedules without changing any kickoff.
+                    for(int i=0;i<fixtures.length();i++) {
+                        JSONObject row=fixtures.optJSONObject(i);
+                        if(row==null || row.has("stadium")) continue;
+                        JSONObject venue=initial.lines.get(row.optString("game_id"));
+                        if(venue!=null && GameCalendar.sameSlot(row,venue))
+                            for(String name:new String[]{"location","stadium"})row.put(name,venue.optString(name));
+                    }
+                }
+                if (playoffField.isEmpty()) playoffField=initial.playoffField;
             } catch (Exception ignored) { /* Online refresh can still recover. */ }
         }
         try {
@@ -179,6 +195,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { performance = null; }
         if (state != null) {
             selectedTab = state.getInt(SELECT_TAB, 0);
+            centerPage = state.getInt("center",0);
             ArrayList<String> topics = state.getStringArrayList("topics");
             if (topics != null) expandedTopics.addAll(topics);
         }
@@ -189,6 +206,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt(SELECT_TAB, selectedTab);
+        out.putInt("center",centerPage);
         out.putStringArrayList("topics", new ArrayList<>(expandedTopics));
         super.onSaveInstanceState(out);
     }
@@ -224,11 +242,45 @@ public class MainActivity extends Activity {
         root.requestApplyInsets();
     }
 
+    private void showCenter(int page) {
+        boolean top=page!=centerPage;
+        centerPage=page;
+        render();
+        if(top)scroll.scrollTo(0,0);
+    }
+
+    @Override public void onBackPressed() {
+        if (centerPage>0) showCenter(centerPage>1 ? 1 : 0);
+        else super.onBackPressed();
+    }
+
+    private void syncBackAction() {
+        if (android.os.Build.VERSION.SDK_INT<33) return;
+        if (centerPage>0 && backAction==null) {
+            android.window.OnBackInvokedCallback callback=this::onBackPressed;
+            backAction=callback;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+        } else if (centerPage==0 && backAction!=null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (android.window.OnBackInvokedCallback)backAction);
+            backAction=null;
+        }
+    }
+
     private void render() {
+        syncBackAction();
         content.removeAllViews();
         calendarStatus = null;
         nextChange = null;
         renderNavigation();
+        if (selectedTab==0 && centerPage>0) {
+            GameCalendar.Round round=currentRound(Instant.now());
+            nextChange=round.nextChange;
+            new RoundCenter(this,content,this::showCenter).render(centerPage,round.ready,
+                    this::openGame,playoffField,forecast==null ? 0 : forecast.optInt("season"));
+            return;
+        }
         if(selectedTab==0)Arena.banner(this,content);
         else content.addView(header);
         if (selectedTab == 0) renderForecasts();
@@ -242,13 +294,14 @@ public class MainActivity extends Activity {
 
     private void renderNavigation() {
         MatchDesign.fillTabs(this, navigation, selectedTab, tab -> {
-            if (tab == selectedTab) scroll.smoothScrollTo(0, 0);
+            if (tab == selectedTab && centerPage==0) scroll.smoothScrollTo(0, 0);
             else selectTab(tab);
         });
     }
 
     private void selectTab(int tab) {
-        if (tab < 0 || tab > 3 || tab == selectedTab) return;
+        if (tab < 0 || tab > 3 || (tab == selectedTab && centerPage==0)) return;
+        centerPage=0;
         selectedTab = tab;
         render();
         scroll.scrollTo(0, 0);
@@ -269,6 +322,11 @@ public class MainActivity extends Activity {
         GameCalendar.Round round = currentRound(Instant.now());
         nextChange = round.nextChange;
         if (round.ready.isEmpty()) {
+            TextView zone=Ui.text(this,"Strefa kolejki   ·   Play-off   ›",16,Blitz.GOLD,true);
+            zone.setGravity(Gravity.CENTER);
+            zone.setMinHeight(Ui.dp(this,48));
+            zone.setOnClickListener(v -> showCenter(1));
+            content.addView(zone);
             if (round.waiting.isEmpty()) {
                 content.addView(header);
                 calendarStatus = standard ? "Brak kolejnych spotkań w terminarzu." : "Brak kolejnych spotkań w tej prognozie.";
@@ -281,7 +339,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        matchSchedule.render(this, content, forecast, round.ready, round.waiting, this::openGame, this::render, header);
+        matchSchedule.render(this, content, forecast, round.ready, round.waiting, this::openGame, this::render, header, () -> showCenter(1));
     }
 
     public static String playoffLabel(String type) {
@@ -299,10 +357,21 @@ public class MainActivity extends Activity {
         JSONObject detail;
         try {
             detail = new JSONObject(game.toString());
+            if (usesDefaultSchedule()) {
+                for(int i=0;i<fixtures.length();i++) {
+                    JSONObject slot=fixtures.optJSONObject(i);
+                    if (slot==null || !slot.optString("game_id").equals(game.optString("game_id"))
+                            || !GameCalendar.sameSlot(game,slot)) continue;
+                    for(String name:new String[]{"stadium","location","game_type"})
+                        if(slot.has(name))detail.put(name,slot.get(name));
+                    break;
+                }
+            }
             if (!detail.has("season")) detail.put("season", forecast.optInt("season"));
             if (!detail.has("week")) detail.put("week", forecast.optInt("week"));
         } catch (Exception ignored) { detail = game; }
         intent.putExtra("game", detail.toString());
+        intent.putExtra("default_source",usesDefaultSchedule());
         if (rank > 0) {
             intent.putExtra("rank", rank);
             intent.putExtra("rankTotal", total);
@@ -505,10 +574,12 @@ public class MainActivity extends Activity {
                 resultsOk = true;
                 getPreferences(MODE_PRIVATE).edit()
                         .putString("recent_games", nextSchedule.results.toString())
-                        .putString("fixtures_v2", calendarRows.toString()).apply();
+                        .putString("fixtures_v2", calendarRows.toString())
+                        .putString("playoff_field_v1",nextSchedule.playoffField).apply();
                 runOnUiThread(() -> {
                     recentGames = nextSchedule.results;
                     fixtures = calendarRows;
+                    playoffField=nextSchedule.playoffField;
                     render();
                 });
             } catch (Exception ignored) { }
@@ -592,7 +663,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.9.10");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.10.0");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());

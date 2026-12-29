@@ -39,7 +39,7 @@ final class MatchSchedule {
     }
 
     void render(Activity a, LinearLayout content, JSONObject forecast, List<JSONObject> upcoming,
-                List<JSONObject> waiting, OpenGame openGame, Runnable redraw, LinearLayout header) {
+                List<JSONObject> waiting, OpenGame openGame, Runnable redraw, LinearLayout header, Runnable center) {
         String playoff = MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
         String title = playoff.isEmpty() ? forecast.optInt("week") + ". kolejka" : playoff;
         LinearLayout modes = Ui.row(a);
@@ -58,8 +58,14 @@ final class MatchSchedule {
                 ranking = value;
                 redraw.run();
             });
-            modes.addView(control, new LinearLayout.LayoutParams(0, -2, 1));
+            modes.addView(Blitz.fit(control,11,15,0), new LinearLayout.LayoutParams(0, Ui.dp(a,48), 1));
         }
+        TextView zone=Ui.text(a,"Strefa",15,Ui.WHITE,true);
+        zone.setGravity(Gravity.CENTER);
+        zone.setFocusable(true);
+        zone.setContentDescription("Strefa kolejki i play-off");
+        zone.setOnClickListener(v->center.run());
+        modes.addView(Blitz.fit(zone,11,15,0),new LinearLayout.LayoutParams(0,Ui.dp(a,48),.82f));
 
 
         java.time.Instant now = java.time.Instant.now();
@@ -95,7 +101,7 @@ final class MatchSchedule {
                 }).show());
         choice.setGravity(Gravity.CENTER);
         choice.setText(filter==0 ? "Filtr  ▾" : "Filtr •  ▾");
-        modes.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
+        modes.addView(Blitz.fit(choice,11,15,0),new LinearLayout.LayoutParams(0,Ui.dp(a,48),.8f));
         content.addView(modes);
         LinearLayout overview=Ui.row(a);
         TextView week=Blitz.title(a,title,20,Ui.WHITE);
