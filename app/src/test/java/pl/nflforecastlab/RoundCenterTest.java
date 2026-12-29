@@ -54,6 +54,33 @@ public class RoundCenterTest {
         assertEquals(2,h.values.size());
     }
 
+    @Test public void malformedCurrentDateCannotExposeAnEarlierLocalSeries() throws Exception {
+        JSONObject g=game(.51);
+        ProbabilityHistory h=new ProbabilityHistory(g,NOW);
+        h.feed(g,NOW.minusSeconds(240).toString());
+        assertEquals(1,h.values.size());
+        h.feed(g,"");
+        assertTrue(h.values.isEmpty());
+        h.feed(g,NOW.plusSeconds(5).toString());
+        assertTrue(h.values.isEmpty());
+    }
+
+    @Test public void correctionsAreSeparateAndRoundingNoiseIsNotATrend() throws Exception {
+        ProbabilityHistory h=new ProbabilityHistory(game(.51),NOW);
+        JSONObject row=new JSONObject().put("observed",NOW.minusSeconds(500).toString())
+                .put("snapshot",NOW.minusSeconds(600).toString()).put("kickoff",START)
+                .put("prob_home",.510000001).put("adjusted_home",.51);
+        h.saved(row.toString());
+        h.saved(row.put("observed",NOW.toString()).put("snapshot",NOW.minusSeconds(10).toString())
+                .put("prob_home",.51).put("adjusted_home",.46).toString());
+        assertEquals(1,h.changes().size());
+        assertTrue(h.deviceChange("DAL").contains("51,0% → 46,0%"));
+        assertEquals(.51,h.values.lastEntry().getValue(),.00001);
+        ProbabilityHistory earlier=new ProbabilityHistory(game(.51),NOW);
+        earlier.saved(row.toString(),NOW.minusSeconds(30));
+        assertTrue(earlier.values.isEmpty());
+    }
+
     @Test public void pregameTimesAndSameSlotAreRequired() throws Exception {
         JSONObject g=game(.52);
         JSONObject first=new JSONObject().put("recorded_utc",NOW.minusSeconds(600).toString())

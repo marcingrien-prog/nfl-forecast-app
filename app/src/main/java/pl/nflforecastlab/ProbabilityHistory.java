@@ -13,6 +13,9 @@ final class ProbabilityHistory {
     static final int LIMIT = 48;
     final TreeMap<Instant,Double> values = new TreeMap<>();
     final Instant start, now;
+    private Instant observedStart, observedEnd;
+    private double firstAdjusted, lastAdjusted;
+    private boolean includesCorrection;
 
     ProbabilityHistory(JSONObject game, Instant now) {
         this.now = now;
@@ -24,15 +27,30 @@ final class ProbabilityHistory {
                 && RoundInsights.valid(p);
     }
 
-    void saved(String raw) {
+    void saved(String raw) { saved(raw,now); }
+
+    void saved(String raw,Instant cutoff) {
         try {
             JSONObject r = new JSONObject(raw);
             Instant t = RosterStatus.parse(r.optString("snapshot"));
             Instant seen = RosterStatus.parse(r.optString("observed"));
             double p = r.optDouble("prob_home",Double.NaN);
-            if (valid(t,p) && start.equals(RosterStatus.parse(r.optString("kickoff")))
-                    && seen != null && !seen.isBefore(t) && !seen.isAfter(now) && seen.isBefore(start))
+            if (valid(t,p) && cutoff!=null && !t.isAfter(cutoff) && start.equals(RosterStatus.parse(r.optString("kickoff")))
+                    && seen != null && !seen.isBefore(t) && !seen.isAfter(now) && seen.isBefore(start)) {
                 values.put(t,p);
+                double adjusted=r.optDouble("adjusted_home",Double.NaN);
+                if (RoundInsights.valid(adjusted)) {
+                    if (observedStart==null || seen.isBefore(observedStart)) {
+                        observedStart=seen;
+                        firstAdjusted=adjusted;
+                    }
+                    if (observedEnd==null || seen.isAfter(observedEnd)) {
+                        observedEnd=seen;
+                        lastAdjusted=adjusted;
+                    }
+                    if (tenths(adjusted)!=tenths(p)) includesCorrection=true;
+                }
+            }
         } catch (Exception ignored) { /* Older or damaged record. */ }
     }
 
@@ -54,7 +72,7 @@ final class ProbabilityHistory {
     void feed(JSONObject game, String snapshot) {
         Instant current = RosterStatus.parse(snapshot);
         double p = game.optDouble("prob_home",Double.NaN);
-        if (!valid(current,p)) return;
+        if (!valid(current,p)) { values.clear(); return; }
         // Never leak samples after the version currently on screen.
         values.tailMap(current, false).clear();
         JSONArray archive = game.optJSONArray("intel_history");
@@ -82,11 +100,21 @@ final class ProbabilityHistory {
         return new JSONObject().put("kickoff",start.toString()).put("samples",rows).toString();
     }
 
-    // Display the first observation, then only real changes. Repeated syncs do not imply movement.
+    private static long tenths(double value) { return Math.round(value*1000); }
+
+    String deviceChange(String team) {
+        if (!includesCorrection || observedStart==null || !observedStart.isBefore(observedEnd)) return "";
+        return String.format(java.util.Locale.forLanguageTag("pl-PL"),
+                "%s po korektach na tym telefonie od pierwszej do ostatniej synchronizacji   %.1f%% → %.1f%%",
+                team,firstAdjusted*100,lastAdjusted*100);
+    }
+
+    // Only show changes at the precision displayed by the app. A tiny floating-point
+    // difference between archive and feed must not be presented as a change of odds.
     ArrayList<Map.Entry<Instant,Double>> changes() {
         ArrayList<Map.Entry<Instant,Double>> out = new ArrayList<>();
         for (Map.Entry<Instant,Double> e : values.entrySet())
-            if (out.isEmpty() || !e.getValue().equals(out.get(out.size()-1).getValue())) out.add(e);
+            if (out.isEmpty() || tenths(e.getValue())!=tenths(out.get(out.size()-1).getValue())) out.add(e);
         return out;
     }
 }

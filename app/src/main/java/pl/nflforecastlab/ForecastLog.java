@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.time.Instant;
 import java.util.List;
 
-/** Keeps the first and most recent successful pre-kickoff sync on this device only. */
+/** Keeps first/last picks plus a bounded pre-kickoff probability history on this device only. */
 final class ForecastLog {
     static void capture(Context context, JSONObject feed, JSONArray fixtures, JSONArray results) {
         if (feed == null) return;

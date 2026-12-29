@@ -38,6 +38,8 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private final MatchSchedule matchSchedule = new MatchSchedule();
     private JSONObject forecast;
+    // The actively displayed data can still be an import while the default endpoint is refreshing.
+    private boolean fromDefaultFeed = true;
     private boolean hasPrivateVotes() {
         JSONArray rows=forecast==null ? null : forecast.optJSONArray("games");
         for (int i=0;rows!=null && i<rows.length();i++) {
@@ -49,7 +51,7 @@ public class MainActivity extends Activity {
 
     private void loadPrivateVotes() {
         String saved = getPreferences(MODE_PRIVATE).getString(PrivateVotes.CACHE, null);
-        if (forecast == null || !DEFAULT_FEED.equals(
+        if (forecast == null || !fromDefaultFeed || !DEFAULT_FEED.equals(
                 getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))) return;
         try {
             if (saved != null && PrivateVotes.apply(forecast, new JSONObject(saved), Instant.now()) > 0) return;
@@ -159,7 +161,11 @@ public class MainActivity extends Activity {
                     Instant at = RosterStatus.parse(cached.optString("source_retrieved_utc"));
                     Instant seed = RosterStatus.parse(bundled.optString("source_retrieved_utc"));
                     boolean own = DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED));
-                    if (!own || seed == null || (at!=null && !at.isBefore(seed))) forecast = cached;
+                    if (!own || seed == null || (at!=null && !at.isBefore(seed))) {
+                        forecast = cached;
+                        fromDefaultFeed = own && "default".equals(getPreferences(MODE_PRIVATE)
+                                .getString("forecast_origin","default"));
+                    }
                 } catch (Exception ignored) { /* Use the bundled data. */ }
             }
             PointCheck.clear(forecast);
@@ -308,7 +314,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean usesDefaultSchedule() {
-        return DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))
+        return fromDefaultFeed && DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED))
                 && !"Z pliku · ".equals(syncNote);
     }
 
@@ -608,6 +614,7 @@ public class MainActivity extends Activity {
                         .putString("forecast_origin",DEFAULT_FEED.equals(endpoint)?"default":"custom").apply();
                 runOnUiThread(() -> {
                     forecast = next;
+                    fromDefaultFeed = DEFAULT_FEED.equals(endpoint);
                     prepareRound();
                     if (DEFAULT_FEED.equals(endpoint)) {
                         loadPrivateVotes();
@@ -707,7 +714,7 @@ public class MainActivity extends Activity {
     private void importFile(JSONObject next) {
         try {
             if (PrivateVotes.KIND.equals(next.optString("kind"))) {
-                if (!DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url",DEFAULT_FEED))
+                if (!fromDefaultFeed || !DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url",DEFAULT_FEED))
                         || syncNote.equals("Z pliku · ")) throw new Exception("Najpierw odśwież domyślne prognozy");
                 if (forecast == null) throw new Exception("Brak prognozy");
                 JSONObject candidate = new JSONObject(forecast.toString());
@@ -725,6 +732,7 @@ public class MainActivity extends Activity {
             if (next.optInt("schema_version") < 1 || next.optInt("schema_version") > 2 || next.optJSONArray("games") == null) throw new Exception("Nieprawidłowy format");
             PointCheck.clear(next);
             forecast = next;
+            fromDefaultFeed = false;
             prepareRound();
             JSONObject imported=PrivateVotes.fromImport(next,Instant.now());
             if (imported!=null) getPreferences(MODE_PRIVATE).edit().putString(PrivateVotes.CACHE,imported.toString()).apply();

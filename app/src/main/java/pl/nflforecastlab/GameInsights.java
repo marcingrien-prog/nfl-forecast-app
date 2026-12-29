@@ -93,8 +93,9 @@ final class GameInsights {
         if(local && id.matches("[0-9]{4}_[0-9]{2}_[A-Z]{2,3}_[A-Z]{2,3}")) {
             SharedPreferences prefs=a.getSharedPreferences("private_predictions_v1", Context.MODE_PRIVATE);
             trend.restore(prefs.getString(ProbabilityHistory.PREFIX+id,"{}"));
-            trend.saved(prefs.getString(id,"{}"));
-            trend.saved(prefs.getString(DeviceReport.LAST+id,"{}"));
+            Instant cutoff=RosterStatus.parse(snapshot);
+            trend.saved(prefs.getString(id,"{}"),cutoff);
+            trend.saved(prefs.getString(DeviceReport.LAST+id,"{}"),cutoff);
         }
         trend.feed(g,snapshot);
         if(trend.values.isEmpty()) {
@@ -105,7 +106,8 @@ final class GameInsights {
         List<Map.Entry<Instant,Double>> rows=trend.changes();
         int last=rows.size()-1;
         double first=rows.get(0).getValue(), latest=rows.get(last).getValue();
-        String diff=String.format(MatchDesign.PL,"%+.1f pkt proc.",(latest-first)*100);
+        double delta=(Math.round(latest*1000)-Math.round(first*1000))/10.0;
+        String diff=delta==0 ? "bez zmiany" : String.format(MatchDesign.PL,"%+.1f pkt proc.",delta);
         Ui.gap(box,a,5);
         Blitz.center(a,box,"Szanse "+home+" od pierwszej prognozy",Ui.MUTED);
         if(last==0) {
@@ -148,6 +150,11 @@ final class GameInsights {
         }
         Ui.gap(box,a,7);
         Blitz.center(a,box,"Model bazowy przed korektami i głosowaniem SPLOT. Czas polski.",Ui.MUTED);
+        String device=trend.deviceChange(home);
+        if (!device.isEmpty()) {
+            Ui.gap(box,a,6);
+            Blitz.center(a,box,device,Ui.CYAN);
+        }
     }
 
     private static final class Plot extends View {
