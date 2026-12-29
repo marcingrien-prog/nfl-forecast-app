@@ -54,6 +54,12 @@ jobs:
           version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$info")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -f ".github/version-$version"
+          shopt -s nullglob
+          packets=(seven/ballots/mobile/*.json)
+          if (( ${#packets[@]} )); then
+            unzip -p "$apk" assets/splot_mobile.json | cmp - "${packets[-1]}"
+            echo "Bundled SPLOT packet verified: ${packets[-1]}"
+          fi
           "$tools/zipalign" -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -71,6 +77,11 @@ jobs:
           trap 'rm -f -- "$key"' EXIT
           printf '%s' "$NFL_KEYSTORE_B64" | base64 --decode > "$key"
           unset NFL_KEYSTORE_B64
+          expected='08741d8a67fe660a696c81728b879111b11eb44280e13787059904e1861fe820'
+          # Compare the public X.509 certificate itself, independent of SDK text formatting.
+          keytool -exportcert -keystore "$key" -alias nflforecast -storepass:env NFL_SIGNING_PASSWORD \
+            -file "$RUNNER_TEMP/signer.der"
+          echo "$expected  $RUNNER_TEMP/signer.der" | sha256sum --check
           mkdir -p dist
           "$APK_TOOLS/apksigner" sign --ks "$key" --ks-key-alias nflforecast \
             --ks-pass env:NFL_SIGNING_PASSWORD --key-pass env:NFL_SIGNING_PASSWORD \
@@ -78,9 +89,11 @@ jobs:
           unset NFL_SIGNING_PASSWORD
           cd dist
           "$APK_TOOLS/apksigner" verify --verbose --print-certs nfl-forecast-lab.apk > "$RUNNER_TEMP/signature.txt"
-          cert=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/signature.txt")
-          [[ "${cert,,}" == '08741d8a67fe660a696c81728b879111b11eb44280e13787059904e1861fe820' ]] || {
-            echo "::error::Release certificate mismatch. APK will not be published."
+          # Different Android tool versions label signers differently. Require the exact
+          # verified certificate fingerprint without relying on a particular label prefix.
+          grep -Ei 'certificate.*SHA-?256' "$RUNNER_TEMP/signature.txt" || true
+          grep -Eiq "(^|[^[:xdigit:]])$expected([^[:xdigit:]]|$)" "$RUNNER_TEMP/signature.txt" || {
+            echo "::error::Signed APK does not report the expected release certificate."
             exit 1
           }
           sha256sum nfl-forecast-lab.apk > SHA256SUMS.txt
