@@ -19,6 +19,17 @@ public final class MatchAlerts extends JobService {
     static boolean enabled(Context a,String id){return prefs(a).contains(id);}
     static NotificationManager manager(Context c){return (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);}
     static JobScheduler jobs(Context c){return (JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);}
+    static boolean restore(Context context){
+        SharedPreferences store=prefs(context);
+        for(String id:store.getAll().keySet())try{
+            JSONObject row=new JSONObject(store.getString(id,"{}"));
+            if(!Instant.parse(row.getString("kickoff_utc")).isAfter(Instant.now()))store.edit().remove(id).apply();
+        }catch(Exception e){store.edit().remove(id).apply();}
+        if(store.getAll().isEmpty())return true;
+        JobScheduler scheduler=jobs(context);
+        return scheduler.getPendingJob(JOB)!=null||scheduler.schedule(new JobInfo.Builder(JOB,new ComponentName(context,MatchAlerts.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).build())==JobScheduler.RESULT_SUCCESS;
+    }
     static void toggle(Activity a,JSONObject game){
         String id=game.optString("game_id");
         if(enabled(a,id)){
@@ -38,11 +49,11 @@ public final class MatchAlerts extends JobService {
             if(!kick.isAfter(Instant.now()))return;
             JSONObject stub=new JSONObject();
             for(String key:new String[]{"game_id","kickoff_utc","away_team","home_team"})stub.put(key,game.getString(key));
-            stub.put("last",fingerprint(game));
+            stub.put("availability_v1",game.optJSONObject("availability_v1"));
+            stub.put("last",fingerprint(stub));
+            stub.remove("availability_v1");
             prefs(a).edit().putString(id,stub.toString()).apply();
-            if(jobs(a).getPendingJob(JOB)==null&&jobs(a).schedule(new JobInfo.Builder(JOB,new ComponentName(a,MatchAlerts.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).build())!=JobScheduler.RESULT_SUCCESS)
-                throw new IllegalStateException();
+            if(!restore(a))throw new IllegalStateException();
             Toast.makeText(a,"Obserwujesz zmiany w składach.",Toast.LENGTH_SHORT).show();
         }catch(Exception e){
             prefs(a).edit().remove(id).apply();

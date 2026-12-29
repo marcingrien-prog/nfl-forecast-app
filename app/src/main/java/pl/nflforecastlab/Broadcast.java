@@ -105,7 +105,11 @@ final class Broadcast {
         Shader shade;
         float startX,startY;
         IntConsumer flip;
-        boolean swipe;
+        boolean swipe,snow,wet;
+        void precipitation(int code){
+            snow=(code>=71&&code<=77)||code==85||code==86;
+            wet=snow||(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95;
+        }
         Stage(int kind){
             super(a);
             type=kind;
@@ -192,21 +196,25 @@ final class Broadcast {
                 paint.setShader(shade);c.drawRect(0,0,getWidth(),getHeight(),paint);
                 paint.setShader(null);
             }
-            if(type==0&&ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus()){
+            if(wet&&ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus()){
                 long t=android.os.SystemClock.uptimeMillis();
                 paint.setColor(0x4ac6d3ff);
                 for(int i=0;i<38;i++){
-                    float y=((i*487+t/2)%1543)/1543f*getHeight();
+                    float y=((i*487+t/(snow?5:2))%1543)/1543f*getHeight();
                     if(y<.17f*getHeight()||y>.68f*getHeight())continue;
                     float x=((i*367)%981)/981f*getWidth();
-                    c.drawLine(x,y,x-dp(1),y+dp(7),paint);
+                    if(snow)c.drawCircle(x,y,dp(1.7f),paint);else c.drawLine(x,y,x-dp(1),y+dp(7),paint);
                 }
                 postInvalidateDelayed(48);
             }
         }
     }
-    void home(LinearLayout b,JSONObject g,int index,int count,IntConsumer flip,Runnable calendar,Runnable center,Runnable detail,String note){
+    void home(LinearLayout b,JSONObject g,int index,int count,IntConsumer flip,Runnable calendar,Runnable center,Runnable detail,String note,boolean local){
         Stage frame=new Stage(0);
+        if(local){
+            JSONObject weather=StudioContext.weather(new StudioModel(g,StudioData.read(a),true),java.time.Instant.now());
+            if(weather!=null)frame.precipitation(weather.optInt("code"));
+        }
         frame.flip=flip;
         String away=g.optString("away_team"),home=g.optString("home_team");
         double p=RosterOdds.probability(g);
@@ -216,7 +224,9 @@ final class Broadcast {
         frame.text("NFL  PROGNOZY",20,WHITE,.009,.005,.32,.068);
         frame.text("GPT",20,GOLD,.321,.005,.104,.068);
         action(frame.text("Strefa",16,ICE,.45,.005,.19,.068),"Strefa kolejki",center);
-        frame.at(new NavigationIcon(a,0,WHITE),.657,.023,.056,.031);
+        View calendarIcon=new NavigationIcon(a,0,WHITE);
+        calendarIcon.setOnClickListener(v->calendar.run());
+        frame.at(calendarIcon,.657,.023,.056,.031);
         action(frame.text(round,16,WHITE,.715,.005,.285,.068),"Otwórz terminarz",calendar);
         frame.text(MatchDesign.dateLine(g).toUpperCase(MatchDesign.PL),19,WHITE,.08,.075,.84,.05);
         frame.text(team(away),53,ICE,0,.117,.487,.096);

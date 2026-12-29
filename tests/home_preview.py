@@ -22,9 +22,8 @@ def launch():
 def capture(name):
     # UIAutomator does not replace an older XML file when a refresh interrupts a dump.
     for n in range(5):
-        time.sleep(1 if n == 0 else 2)
+        time.sleep(.45 if n == 0 else 1.5)
         xml = f"/sdcard/home-{name}-{n}.xml"
-        (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
         reply = adb("shell", "uiautomator", "dump", xml)
         if b"dumped to" not in reply:
             print(name, "retry", n, reply.decode()[:110], flush=True)
@@ -102,6 +101,13 @@ tap(nodes, "Analiza")
 nodes = capture("match-back")
 tap(nodes, "Przed meczem")
 nodes = capture("countdown")
+adb("shell","pm","grant",APP,"android.permission.POST_NOTIFICATIONS")
+tap(find(nodes,"Powiadom o zmianie składu"),"Powiadom o zmianie składu")
+nodes = capture("watching")
+assert any(n["content-desc"] == "Wyłącz powiadomienia" for n in nodes)
+jobs=adb("shell","dumpsys","jobscheduler").decode()
+assert "pl.nflforecastlab/.MatchAlerts" in jobs or "pl.nflforecastlab.MatchAlerts" in jobs
+tap(nodes, "Wyłącz powiadomienia")
 back()
 nodes = capture("again")
 tap(find(nodes, "Detektor porażek"), "Detektor porażek")
@@ -199,7 +205,11 @@ adb("shell", "input", "keyevent", "KEYCODE_BACK")
 for w, h in [(640, 1420), (822, 1826)]:
     adb("shell", "wm", "size", f"{w}x{h}")
     time.sleep(2)
-    card_screen(capture(f"cards-{w//2}"))
+    nodes = capture(f"cards-{w//2}")
+    card_screen(nodes)
+    tap(nodes, "Mecze")
+    nodes = capture(f"hero-{w//2}")
+    tap(nodes, "Otwórz terminarz")
 adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
 adb("shell", "am", "force-stop", APP)
 launch()

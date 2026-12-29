@@ -97,17 +97,26 @@ final class StudioScreens {
         }else feature(b,true,"///   POJEDYNEK MODELI",fav,"Sprawdź, jak modele oceniają ten mecz.",3);
         Ui.divider(b,a);
         JSONObject d=child(m.profile,dog);
-        if(d.has("multi")&&!m.fav.isEmpty()){
+        JSONArray rush=array(d,"attack");
+        if(!m.fav.isEmpty()&&rush.optInt(3)>=40&&ratio(rush,4,3)>=4.5){
+            feature(b,false,"SZANSA NA NIESPODZIANKĘ",num(ratio(rush,4,3))+" jarda",dog+" na jeden bieg. Łącznie "+rush.optInt(4)+" jardów w "+rush.optInt(3)+" próbach.",1);
+        }else if(d.has("multi")&&!m.fav.isEmpty()&&d.optInt("multi")>0){
             feature(b,false,"SZANSA NA NIESPODZIANKĘ",d.optInt("multi")+" z "+d.optInt("n"),
                     "W tylu ostatnich meczach "+dog+" wymusił co najmniej dwie straty.",1);
         }else if(Double.isFinite(allowed.value())){
             feature(b,false,"OBRONA  •  "+dog,pct(allowed.value()),"Tyle akcji rywali udawało się w ostatnich 20 jardach.",3);
         }
-        ui.link(b,"Detektor porażek",m.label()+"   •   Sygnały  "+m.warnings.size(),tone(),()->open.accept(1));
+        ui.link(b,"Detektor porażek", "Alarm   •   "+m.label()+"      /      Sygnały  "+m.warnings.size(),tone(),()->open.accept(1));
         ui.link(b,"10 000 symulacji","Co się stanie po zmianie składu?",GOLD,()->open.accept(2));
         ui.link(b,"Mapa przewag","Strefy boiska, profile drużyn i modele",ICE,()->open.accept(3));
         ui.link(b,"Podobne mecze","Zobacz, co łączyło porażki",GOLD,()->open.accept(4));
-        ui.link(b,"Dzień meczu","Odliczanie i informacje o składach",GREEN,()->open.accept(5));
+        ui.link(b,"Dzień meczu","Odliczanie, pogoda i informacje o składach",GREEN,()->open.accept(5));
+        if(local){
+            String stakes=StudioContext.stakes(m);
+            if(!stakes.isEmpty())expand(b,"Stawka meczu   •   walka o play-off",stakes,GOLD);
+            String agreement=StudioContext.agreement(m);
+            if(!agreement.isEmpty())expand(b,"Jak często głosy SPLOT się pokrywają?",agreement,ICE);
+        }
     }
     void display(LinearLayout b,int page){
         summary(b);
@@ -162,15 +171,23 @@ final class StudioScreens {
     }
     static final class Sweep extends View {
         final Paint p=new Paint(3);final int color;final RectF arc=new RectF();
+        Shader glow;
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+            if(w>0&&h>0)glow=new RadialGradient(w*.73f,h*.48f,h*.65f,
+                new int[]{(color&0xffffff)|0x86000000,(color&0xffffff)|0x48000000,0x0004071a},
+                new float[]{0f,.59f,1},Shader.TileMode.CLAMP);
+        }
         Sweep(Activity a,int tone){super(a);color=tone;}
         @Override protected void onDraw(Canvas c){
             float x=getWidth()*.73f,y=getHeight()*.51f,r=getHeight()*.49f;
             boolean live=ValueAnimator.areAnimatorsEnabled()&&hasWindowFocus()&&isShown();
             float t=live?(android.os.SystemClock.uptimeMillis()%4000)*.09f:230;
-            p.setColor(color);p.setAlpha(126);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(r/95);
+            p.setShader(glow);p.setAlpha(255);p.setStyle(Paint.Style.FILL);
+            c.drawRect(0,0,getWidth(),getHeight(),p);p.setShader(null);
+            p.setColor(color);p.setAlpha(180);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(r/95);
             for(int i=1;i<=5;i++)c.drawCircle(x,y,r*i/4,p);
             arc.set(x-r,y-r,x+r,y+r);p.setStyle(Paint.Style.FILL);
-            for(int i=0;i<13;i++){p.setAlpha(110-8*i);c.drawArc(arc,t-3*i,-3.1f,true,p);}
+            for(int i=0;i<13;i++){p.setAlpha(176-13*i);c.drawArc(arc,t-3*i,-3.1f,true,p);}
             p.setAlpha(200);c.drawLine(x-r,y,x+r,y,p);c.drawLine(x,y-r,x,y+r,p);
             for(int i=0;i<3;i++){
                 float xx=x+r*(i==0?-.63f:i==1?.34f:.57f),yy=y+r*(i==1?-.86f:-.53f);
@@ -213,6 +230,7 @@ final class StudioScreens {
             });
         }
         String choice=now==.5?"Równe szanse":((now>.5)!=m.host?"Zmiana faworyta   •   ":"Faworyt   •   ")+ui.team(now>.5?home:away);
+        if(left+right!=0&&m.p!=.5&&now!=.5&&((now>.5)==m.host))choice="Faworyt bez zmian   •   "+m.fav;
         ui.line(b,choice,20,GOLD,38).setBackground(ui.slash(0xff351968));
         ui.note(b,"Wybierz skrót drużyny, aby cofnąć zmianę. Oficjalny typ pozostaje bez zmian.",SOFT);
         expand(b,"Skąd te wyniki?","Losujemy zwycięzcę według szans w scenariuszu, a następnie historyczny wynik NFL z tą stroną zwycięską. Większą wagę mają podobne sumy i różnice punktów. Pomijamy remisy. To ilustracja rozkładu, nie dodatkowy model szans. Brak QB lub dwóch graczy linii kosztuje do 5 pkt proc., dwóch obrońców do 3,43. Liczy się największa absencja w drużynie, z uwzględnieniem już naliczonych korekt.",ICE);
@@ -245,7 +263,10 @@ final class StudioScreens {
         pair(b,off.fraction(),def.fraction(),15,24);
         ui.note(b,"Porównanie wcześniejszych akcji ataku z akcjami, na które pozwalała obrona rywala.",SOFT);
         ui.title(b,"Pojedynek modeli");
+        pair(b,away,home,17,22);
         GameInsights.compare(a,b,game,m.pick);
+        String agreement=local?StudioContext.agreement(m):"";
+        if(!agreement.isEmpty())expand(b,"Zgodność głosów SPLOT",agreement,ICE);
         expand(b,"Wiarygodność prognozy",Reliability.of(game).history+" "+(m.complete?"Oba raporty są aktualne.":"Brakuje pełnych raportów obu składów."),GOLD);
         ui.title(b,"DNA drużyn");
         pair(b,away,home,20,30);
@@ -270,6 +291,7 @@ final class StudioScreens {
         b.removeAllViews();
         List<Past> rows=m.nearest();int n=rows.size();
         if(n==0||m.fav.isEmpty()){ui.note(b,"Brak porównywalnych spotkań z wcześniejszych kolejek.",SOFT);return;}
+        if(similarIndex>=n)similarIndex=0;
         Past s=rows.get(similarIndex);
         Broadcast.Stage f=ui.new Stage(1);
         f.text("SEZON "+s.id.substring(0,4)+"   •   KOLEJKA "+Integer.parseInt(s.id.substring(5,7)),16,WHITE,.08,.04,.84,.16);
@@ -308,20 +330,25 @@ final class StudioScreens {
         Broadcast.Stage f=ui.new Stage(1);
         f.text(MatchDesign.dateLine(game).toUpperCase(MatchDesign.PL),19,WHITE,.05,.015,.90,.13);
         f.text(venue(),15,SOFT,.05,.155,.90,.10);
+        JSONObject conditions=local?StudioContext.weather(m,Instant.now()):null;
+        if(conditions!=null)f.precipitation(conditions.optInt("code"));
         f.text("DO PIERWSZEGO GWIZDKA",15,GOLD,.12,.32,.76,.105);
         TextView time=f.text("",41,WHITE,.128,.435,.744,.27);
         time.setBackground(ui.slash(0xda0b0c1d));
         f.text(ui.team(away)+"    –    "+ui.team(home),25,WHITE,.04,.79,.92,.187);
         add(b,f,216);
-        new Runnable(){
+        time.post(new Runnable(){
             @Override public void run(){
                 long s=Math.max(0,Duration.between(Instant.now(),kickoff).getSeconds());
                 time.setText(String.format(Locale.ROOT,"%02d:%02d:%02d",s/3600,s/60%60,s%60));
                 if(s>0&&time.isAttachedToWindow())time.postDelayed(this,1000);
             }
-        }.run();
+        });
         String roof=m.profile.optString("roof");
-        if("outdoors".equals(roof)||"dome".equals(roof)||"closed".equals(roof))
+        if(conditions!=null){
+            ui.line(b,conditions.optInt("temp")+"°C     •     Wiatr "+conditions.optInt("wind")+" km/h     •     Opady "+conditions.optInt("rain")+"%",18,WHITE,31);
+            ui.line(b,"Okolica stadionu   •   Open-Meteo   •   "+MainActivity.snapshotDate(conditions.optString("at")),13,SOFT,24);
+        }else if("outdoors".equals(roof)||"dome".equals(roof)||"closed".equals(roof))
             ui.line(b,"outdoors".equals(roof)?"Stadion otwarty":"Stadion zadaszony",16,SOFT,27);
         ui.title(b,"Co się zmieniło?");
         RosterStatus status=RosterStatus.of(game);
@@ -390,7 +417,7 @@ final class StudioScreens {
         JSONArray last=events.optJSONArray(n-1);
         if(last!=null&&last.optInt(2)==aw&&last.optInt(3)==h){
             int losses=0;
-            if(event<0)event=n-1;
+            if(event<0||event>=n)event=n-1;
             for(int i=0;i<n;i++){
                 JSONArray x=events.optJSONArray(i);
                 if(x!=null&&!"PTS".equals(x.optString(4))&&pick.equals(x.optString(5)))losses++;

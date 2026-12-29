@@ -8,7 +8,7 @@ import java.time.Instant;
 final class StudioModel {
     static final String[] KEYS={"red_zone","early_down","third_short","third_long","all"};
     static final String[] AREAS={"Ostatnie 20 jardów","Pierwsza i druga próba","Krótka trzecia próba","Długa trzecia próba","Wszystkie akcje"};
-    static final String[] LEVEL={"Niskie","Umiarkowane","Wysokie","Krytyczne"};
+    static final String[] LEVEL={"Niski","Umiarkowany","Wysoki","Krytyczny"};
     static final class Signal {
         final String title, detail;
         Signal(String label,String why){title=label;detail=why;}
@@ -51,12 +51,12 @@ final class StudioModel {
                  "Raport "+fav+" spełnia warunek korekty. Ten wpływ jest już uwzględniony w prognozie.",2);
         }
         if((host?1:-1)*profile.optDouble("form",0)<=-1)
-            flag("Forma po uwzględnieniu rywali","W ostatnich pięciu meczach "+fav+" wypada słabiej od "+dog+
+            flag("Forma po uwzględnieniu rywali","W ostatnich meczach (do pięciu na drużynę) "+fav+" wypada słabiej od "+dog+
                 " o "+num(Math.abs(profile.optDouble("form")))+" wygranej względem oczekiwań Elo.",1);
         if((host?1:-1)*profile.optInt("rest")<=-3)
             flag("Krótszy odpoczynek",fav+" ma o "+Math.abs(profile.optInt("rest"))+" dni mniej na regenerację niż "+dog+".",1);
         if(Reliability.of(g).lastWeek)flag("Finał sezonu zasadniczego","Możliwe rotacje w składzie. Sprawdź raporty przed rozpoczęciem gry.",1);
-        if(pick.changed||pick.switched&&!pick.winner.equals(fav))
+        if(!pick.winner.isEmpty()&&!pick.winner.equals(fav))
             flag("Rozbieżność wskazań",pick.label+". Procentowy faworyt modelu to "+fav+".",1);
         double elo=g.optDouble("prob_home_elo",Double.NaN),sit=g.optDouble("prob_home_situational",Double.NaN);
         if((elo-.5)*(sit-.5)<0 || Math.abs(elo-sit)>=.12)

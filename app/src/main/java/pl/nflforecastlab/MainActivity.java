@@ -152,6 +152,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        try{MatchAlerts.restore(this);}catch(RuntimeException ignored){ /* Background execution restricted. */ }
         try {
             String saved = getPreferences(MODE_PRIVATE).getString("forecast_json", null);
             String initial = read(getAssets().open("initial_forecasts.json"));
@@ -305,7 +306,7 @@ public class MainActivity extends Activity {
             featuredId=games.get((index+delta+n)%n).optString("game_id");
             render();
         },()->showSchedule(true),()->showCenter(1),()->openGame(game,Reliability.rank(game,games),n),
-            loading?"  ·  ↻":syncNote.startsWith("Offline")?"   ·   offline":syncNote.startsWith("Część")?"  ·  z pamięci":"");
+            loading?"  ·  ↻":syncNote.startsWith("Offline")?"   ·   offline":syncNote.startsWith("Część")?"  ·  z pamięci":"",usesDefaultSchedule());
         return true;
     }
 

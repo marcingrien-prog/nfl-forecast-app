@@ -82,7 +82,7 @@ final class GameInsights {
         }
         box.addView(row);
         View strip=new View(a);
-        strip.setBackground(Arena.bar(1-p,false,Blitz.AQUA,Blitz.RED));
+        strip.setBackground(Arena.bar(1-p,false,Broadcast.VIOLET,Broadcast.GOLD));
         box.addView(strip,new LinearLayout.LayoutParams(-1,Ui.dp(a,6)));
         Ui.gap(box,a,3);
     }

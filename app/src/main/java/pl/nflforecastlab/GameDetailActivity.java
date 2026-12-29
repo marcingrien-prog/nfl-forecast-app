@@ -22,7 +22,7 @@ public class GameDetailActivity extends Activity {
     private StudioScreens screens;
     private boolean review;
     private int page,tab,returnAt;
-    private TextView title;
+    private TextView title,time;
     private Object backAction;
     private LinearLayout statistics;
     private JSONObject game;
@@ -59,6 +59,13 @@ public class GameDetailActivity extends Activity {
         review=getIntent().getBooleanExtra("review",false);
         if(state!=null){tab=state.getInt("tab");page=state.getInt("page");returnAt=state.getInt("returnAt");}
         screens=new StudioScreens(this,game,getIntent().getBooleanExtra("default_source",false),this::open);
+        if(state!=null){
+            screens.left=state.getInt("left");screens.right=state.getInt("right");
+            screens.area=state.getInt("area");screens.attack=state.getInt("attack");
+            screens.fromRadar=state.getBoolean("fromRadar");screens.event=state.getInt("event",-1);
+            screens.seed=state.getLong("seed",screens.seed);
+            screens.similarIndex=state.getInt("similar");
+        }
         LinearLayout root = Ui.column(this);
         Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 8, 3, 4);
@@ -72,8 +79,8 @@ public class GameDetailActivity extends Activity {
         title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         toolbar.addView(title,new LinearLayout.LayoutParams(0,Ui.dp(this,48),1));
         if(!review){
-            TextView time=new Broadcast(this).font("Przed meczem  ›",15,Broadcast.GOLD);
-            time.setOnClickListener(v->open(5));
+            time=new Broadcast(this).font("Przed meczem  ›",15,Broadcast.GOLD);
+            time.setOnClickListener(v->{if(page==5){tab=1;open(0);}else open(5);});
             toolbar.addView(time,new LinearLayout.LayoutParams(Ui.dp(this,112),Ui.dp(this,48)));
         }
         root.addView(toolbar);
@@ -102,6 +109,12 @@ public class GameDetailActivity extends Activity {
     @Override public void onBackPressed(){back();}
     @Override protected void onSaveInstanceState(Bundle out){
         out.putInt("tab",tab);out.putInt("page",page);out.putInt("returnAt",returnAt);
+        if(screens!=null){
+            out.putInt("left",screens.left);out.putInt("right",screens.right);
+            out.putInt("area",screens.area);out.putInt("attack",screens.attack);
+            out.putBoolean("fromRadar",screens.fromRadar);out.putInt("event",screens.event);
+            out.putLong("seed",screens.seed);out.putInt("similar",screens.similarIndex);
+        }
         super.onSaveInstanceState(out);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -127,6 +140,7 @@ public class GameDetailActivity extends Activity {
         content.removeAllViews();
         title.setText(review?"PO MECZU":StudioScreens.PAGES[page]);
         if(review){screens.review(content);return;}
+        time.setText(page==5?"Składy  ›":"Przed meczem  ›");
         if(page!=0){screens.display(content,page);return;}
         screens.hero(content);
         screens.ui.options(content,new String[]{"Analiza","Składy","Historia szans"},tab,n->{

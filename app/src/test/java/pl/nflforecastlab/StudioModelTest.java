@@ -49,4 +49,30 @@ public class StudioModelTest {
         assertTrue(Double.isNaN(new StudioModel.Rate(new JSONObject().put("plays",10).put("successful_plays",23),false).value()));
         assertEquals(.4,new StudioModel.Rate(new JSONObject().put("plays_faced",30).put("successful_plays_allowed",12),true).value(),1e-8);
     }
+
+    @Test public void weatherRequiresOpenAirFreshForecastAndSameKickoff()throws Exception{
+        java.time.Instant now=java.time.Instant.parse("2026-12-29T11:00:00Z");
+        String kick="2027-01-01T01:15:00Z";
+        StudioModel m=new StudioModel(game(.74).put("kickoff_utc",kick),archive(),true);
+        JSONObject w=new JSONObject().put("at",now.toString()).put("kick",kick).put("code",3)
+            .put("temp",12).put("wind",10).put("rain",33);
+        m.profile.put("roof","outdoors").put("weather",w);
+        assertTrue(StudioContext.weather(m,now)!=null);
+        assertTrue(StudioContext.weather(m,now.plusSeconds(86401))==null);
+        assertTrue(StudioContext.weather(m,now.minusSeconds(1))==null);
+        m.profile.put("roof","dome");
+        assertTrue(StudioContext.weather(m,now)==null);
+        m.profile.put("roof","outdoors");w.put("kick","2027-01-01T00:15:00Z");
+        assertTrue(StudioContext.weather(m,now)==null);
+    }
+    @Test public void voteAgreementExcludesCurrentAndLaterBallots()throws Exception{
+        JSONArray pairs=new JSONArray();
+        for(int i=0;i<21;i++)pairs.put(14);
+        JSONObject summary=new JSONObject().put("pairs",pairs).put("n",16).put("unanimous",11);
+        JSONObject d=archive().put("agreement",new JSONObject().put("2026_17",summary).put("2026_18",summary));
+        StudioModel m=new StudioModel(game(.74),d,true);
+        assertEquals("",StudioContext.agreement(m));
+        d.getJSONObject("agreement").put("2026_16",summary);
+        assertTrue(StudioContext.agreement(m).contains("11 z 16"));
+    }
 }
