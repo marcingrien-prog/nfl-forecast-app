@@ -18,13 +18,19 @@ import java.net.URISyntaxException;
 
 public class GameDetailActivity extends Activity {
     private LinearLayout content;
+    private ScrollView scroll;
+    private StudioScreens screens;
+    private boolean review;
+    private int page,tab,returnAt;
+    private TextView title;
+    private Object backAction;
     private LinearLayout statistics;
     private JSONObject game;
     private String snapshot;
     private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable expire = new Runnable() {
         @Override public void run() {
-            if (game == null || isFinishing()) return;
+            if (review || game == null || isFinishing()) return;
             java.time.Instant at = GameCalendar.expiry(game);
             if (at == null) return;
             long left = java.time.Duration.between(java.time.Instant.now(), at).toMillis();
@@ -50,6 +56,9 @@ public class GameDetailActivity extends Activity {
         try { game = new JSONObject(getIntent().getStringExtra("game")); }
         catch (Exception e) { finish(); return; }
         snapshot = getIntent().getStringExtra("snapshot");
+        review=getIntent().getBooleanExtra("review",false);
+        if(state!=null){tab=state.getInt("tab");page=state.getInt("page");returnAt=state.getInt("returnAt");}
+        screens=new StudioScreens(this,game,getIntent().getBooleanExtra("default_source",false),this::open);
         LinearLayout root = Ui.column(this);
         Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 8, 3, 4);
@@ -57,29 +66,85 @@ public class GameDetailActivity extends Activity {
         TextView back = Ui.text(this, "‹", 36, Ui.MINT, false);
         back.setGravity(Gravity.CENTER_VERTICAL);
         back.setContentDescription("Wróć do meczów");
-        back.setOnClickListener(v -> finish());
+        back.setOnClickListener(v -> back());
         toolbar.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-        TextView title = MatchDesign.heading(this, MatchDesign.teamName(game.optString("away_team"))+" – "+MatchDesign.teamName(game.optString("home_team")), 20);
-        toolbar.addView(Blitz.fit(title,10,18,0),new LinearLayout.LayoutParams(0,Ui.dp(this,48),1));
+        title = new Broadcast(this).font("",21,Ui.WHITE);
+        title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        toolbar.addView(title,new LinearLayout.LayoutParams(0,Ui.dp(this,48),1));
+        if(!review){
+            TextView time=new Broadcast(this).font("Przed meczem  ›",15,Broadcast.GOLD);
+            time.setOnClickListener(v->open(5));
+            toolbar.addView(time,new LinearLayout.LayoutParams(Ui.dp(this,112),Ui.dp(this,48)));
+        }
         root.addView(toolbar);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         content = Ui.column(this);
-        content.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 30));
+        content.setPadding(0,0,0,Ui.dp(this,18));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout tabs = Ui.row(this);
-        MatchDesign.fillTabs(this, tabs, 0, tab -> {
+        MatchDesign.fillTabs(this, tabs, review?1:0, tab -> {
             setResult(RESULT_OK, new Intent().putExtra(MainActivity.SELECT_TAB, tab));
             finish();
         });
         root.addView(tabs);
         setContentView(root);
         root.requestApplyInsets();
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            android.window.OnBackInvokedCallback callback=this::back;
+            backAction=callback;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+        }
         render();
     }
 
-    private void render() {
+    @Override public void onBackPressed(){back();}
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putInt("tab",tab);out.putInt("page",page);out.putInt("returnAt",returnAt);
+        super.onSaveInstanceState(out);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code!=MatchAlerts.REQUEST||review||game==null)return;
+        if(results.length>0&&results[0]==0){
+            if(!MatchAlerts.enabled(this,game.optString("game_id")))MatchAlerts.toggle(this,game);
+            render();
+        }else Toast.makeText(this,"Powiadomienia pozostały wyłączone.",Toast.LENGTH_SHORT).show();
+    }
+    private void back(){
+        if(page==0||review){finish();return;}
+        if(page==2&&screens.fromRadar){open(1);return;}
+        open(0);
+        scroll.post(()->scroll.scrollTo(0,returnAt));
+    }
+    private void open(int target){
+        if(page==0)returnAt=scroll.getScrollY();
+        screens.fromRadar=page==1&&target==2;
+        page=target;render();scroll.scrollTo(0,0);
+    }
+    private void render(){
+        content.removeAllViews();
+        title.setText(review?"PO MECZU":StudioScreens.PAGES[page]);
+        if(review){screens.review(content);return;}
+        if(page!=0){screens.display(content,page);return;}
+        screens.hero(content);
+        screens.ui.options(content,new String[]{"Analiza","Składy","Historia szans"},tab,n->{
+            tab=n;render();scroll.scrollTo(0,0);
+        });
+        if(tab==2){
+            GameInsights.history(this,content,game,snapshot,getIntent().getBooleanExtra("default_source",false));
+        }else if(tab==1){
+            rosterPanel(content,RosterStatus.of(game));
+            renderUpdates(content,game.optString("away_team"),game.optString("home_team"));
+            screens.ui.cta(content,"Przed meczem",()->open(5));
+        }else{
+            screens.analysis(content);
+            advanced();
+        }
+    }
+
+    private void advanced() {
         String away = game.optString("away_team");
         String home = game.optString("home_team");
         double pHome = RosterOdds.probability(game);
@@ -91,11 +156,8 @@ public class GameDetailActivity extends Activity {
         SevenPick pick=SevenPick.of(game);
         RosterStatus status=RosterStatus.of(game);
         RosterOdds odds=new RosterOdds(game,java.time.Instant.now());
-        String round=playoffRound.isEmpty()?game.optInt("week")+". kolejka":playoffRound;
-        Blitz.center(this,content,round+"   ·   "+MatchDesign.dateLine(game),Ui.WHITE);
-        Ui.gap(content,this,6);
-        Blitz.teams(this,content,game,true);
-        if (rating.available) GameInsights.render(this,content,game,pick,snapshot,getIntent().getBooleanExtra("default_source",false));
+        screens.ui.title(content,"Dlaczego taki typ?");
+        if(rating.available)GameInsights.compare(this,content,game,pick);
         if ("REG".equals(game.optString("game_type","REG")) && !RoundHealth.complete(game,java.time.Instant.now()))
             content.addView(Ui.text(this,"Brak kompletu aktualnych raportów obu drużyn. Korekta za skład jest nieaktywna.",14,Ui.MUTED,false));
         Ui.gap(content,this,8);
@@ -131,9 +193,11 @@ public class GameDetailActivity extends Activity {
         }
         if(status.stale)label+=" · odśwież dane";
         if(roster.getChildCount()>0)disclosure(label,roster,null,adjusted||status.stale?Blitz.GOLD:Ui.WHITE);
-        Blitz.attack(this,content,game);
-        Blitz.board(this,content,game);
-        Blitz.votes(this,content,game,pick);
+        LinearLayout full=Ui.column(this);
+        Blitz.attack(this,full,game);
+        Blitz.board(this,full,game);
+        Blitz.votes(this,full,game,pick);
+        if(full.getChildCount()>0)disclosure("Profile zagrań i głosy SPLOT",full,null,Ui.WHITE);
 
         LinearLayout reasons=Ui.column(this);
         if(rating.available)renderReasons(reasons,pHome,away,home,rating,pick,game.optJSONObject("analysis"));

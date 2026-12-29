@@ -177,7 +177,9 @@ final class MatchDesign {
             Ui.gap(tab, activity, 4);
             String[] shortLabels={"Mecze","Wyniki","Trafność","Info"};
             TextView label = Ui.text(activity, shortLabels[i], 14, color, active);
-            label.setTypeface(Blitz.face(activity,"graduate"));
+            label.setText(shortLabels[i].toUpperCase(PL));
+            label.getPaint().setTextSkewX(-.15f);
+            label.getPaint().setFakeBoldText(true);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             label.setSingleLine(true);
             label.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);

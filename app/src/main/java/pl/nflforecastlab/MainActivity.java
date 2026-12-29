@@ -102,6 +102,8 @@ public class MainActivity extends Activity {
     private String calendarStatus;
     private int selectedTab = 0;
     private int centerPage;
+    private boolean scheduleOpen;
+    private String featuredId="";
     private String playoffField = "";
     private Object backAction;
     private final java.util.Set<String> expandedTopics = new java.util.HashSet<>();
@@ -178,10 +180,11 @@ public class MainActivity extends Activity {
             if (savedSchedule != null) fixtures = new JSONArray(savedSchedule);
         } catch (Exception ignored) { /* Fall back to the bundled schedule. */ }
         playoffField=getPreferences(MODE_PRIVATE).getString("playoff_field_v1","");
-        if (fixtures.length()==0 || playoffField.isEmpty()) {
+        if (fixtures.length()==0 || playoffField.isEmpty() || recentGames.length()==0) {
             try {
                 GameCalendar initial=GameCalendar.parse(read(getAssets().open("initial_schedule.csv")),
                         Instant.parse("2026-12-29T07:02:24.340621Z"));
+                if(recentGames.length()==0)recentGames=initial.results;
                 if (fixtures.length()==0) fixtures=initial.fixtures;
                 else {
                     // Upgrade old cached schedules without changing any kickoff.
@@ -197,14 +200,18 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { /* Online refresh can still recover. */ }
         }
         try {
-            performance = parsePerformance(getPreferences(MODE_PRIVATE).getString("performance_json", "{}"));
+            String cache=getPreferences(MODE_PRIVATE).getString("performance_json", null);
+            performance=parsePerformance(cache==null?read(getAssets().open("first_report.json")):cache);
         } catch (Exception ignored) { performance = null; }
         if (state != null) {
             selectedTab = state.getInt(SELECT_TAB, 0);
             centerPage = state.getInt("center",0);
+            scheduleOpen=state.getBoolean("schedule");
+            featuredId=state.getString("featured","");
             ArrayList<String> topics = state.getStringArrayList("topics");
             if (topics != null) expandedTopics.addAll(topics);
         }
+        if(state==null&&getIntent().hasExtra("show_game"))featuredId=getIntent().getStringExtra("show_game");
         buildShell();
         render();
         refreshOnline();
@@ -213,6 +220,8 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt(SELECT_TAB, selectedTab);
         out.putInt("center",centerPage);
+        out.putBoolean("schedule",scheduleOpen);
+        out.putString("featured",featuredId);
         out.putStringArrayList("topics", new ArrayList<>(expandedTopics));
         super.onSaveInstanceState(out);
     }
@@ -257,26 +266,53 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (centerPage>0) showCenter(centerPage>1 ? 1 : 0);
+        else if(selectedTab==0&&scheduleOpen)showSchedule(false);
         else super.onBackPressed();
     }
 
     private void syncBackAction() {
         if (android.os.Build.VERSION.SDK_INT<33) return;
-        if (centerPage>0 && backAction==null) {
+        boolean intercept=selectedTab==0&&(centerPage>0||scheduleOpen);
+        if (intercept && backAction==null) {
             android.window.OnBackInvokedCallback callback=this::onBackPressed;
             backAction=callback;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
-        } else if (centerPage==0 && backAction!=null) {
+        } else if (!intercept && backAction!=null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
                     (android.window.OnBackInvokedCallback)backAction);
             backAction=null;
         }
     }
 
+    private void showSchedule(boolean visible){
+        scheduleOpen=visible;
+        render();scroll.scrollTo(0,0);
+    }
+
+    private boolean feature(){
+        GameCalendar.Round round=currentRound(Instant.now());
+        java.util.List<JSONObject> games=round.ready;
+        if(games.isEmpty())return false;
+        int idx=0;
+        for(int i=0;i<games.size();i++)if(games.get(i).optString("game_id").equals(featuredId))idx=i;
+        final int index=idx,n=games.size();
+        JSONObject game=games.get(index);
+        nextChange=round.nextChange;
+        featuredId=game.optString("game_id");
+        content.setPadding(0,0,0,0);
+        new Broadcast(this).home(content,game,index,n,delta->{
+            featuredId=games.get((index+delta+n)%n).optString("game_id");
+            render();
+        },()->showSchedule(true),()->showCenter(1),()->openGame(game,Reliability.rank(game,games),n),
+            loading?"  ·  ↻":syncNote.startsWith("Offline")?"   ·   offline":syncNote.startsWith("Część")?"  ·  z pamięci":"");
+        return true;
+    }
+
     private void render() {
         syncBackAction();
         content.removeAllViews();
+        content.setPadding(0,Ui.dp(this,4),0,Ui.dp(this,20));
         calendarStatus = null;
         nextChange = null;
         renderNavigation();
@@ -287,6 +323,7 @@ public class MainActivity extends Activity {
                     this::openGame,playoffField,forecast==null ? 0 : forecast.optInt("season"));
             return;
         }
+        if(selectedTab==0&&!scheduleOpen&&feature())return;
         if(selectedTab==0)Arena.banner(this,content);
         else content.addView(header);
         if (selectedTab == 0) renderForecasts();
@@ -300,7 +337,8 @@ public class MainActivity extends Activity {
 
     private void renderNavigation() {
         MatchDesign.fillTabs(this, navigation, selectedTab, tab -> {
-            if (tab == selectedTab && centerPage==0) scroll.smoothScrollTo(0, 0);
+            if(tab==0&&selectedTab==0&&scheduleOpen&&centerPage==0)showSchedule(false);
+            else if (tab == selectedTab && centerPage==0) scroll.smoothScrollTo(0, 0);
             else selectTab(tab);
         });
     }
@@ -308,6 +346,7 @@ public class MainActivity extends Activity {
     private void selectTab(int tab) {
         if (tab < 0 || tab > 3 || (tab == selectedTab && centerPage==0)) return;
         centerPage=0;
+        scheduleOpen=false;
         selectedTab = tab;
         render();
         scroll.scrollTo(0, 0);
@@ -389,7 +428,7 @@ public class MainActivity extends Activity {
     private void renderResults() {
         content.addView(Ui.text(this, "Ostatnie wyniki", 28, Ui.WHITE, true));
         Ui.gap(content, this, 6);
-        content.addView(Ui.text(this, "Ostatnie zakończone spotkania · czas polski", 13, Ui.MUTED, false));
+        content.addView(Ui.text(this, "Wybierz mecz, żeby zobaczyć przebieg i porównać prognozę.", 13, Ui.MUTED, false));
         Ui.gap(content, this, 18);
         if (recentGames.length() == 0) {
             content.addView(Ui.text(this, "Wyniki pojawią się po synchronizacji.", 15, Ui.MUTED, false));
@@ -422,14 +461,32 @@ public class MainActivity extends Activity {
             String score = row.optString("away_score") + " – " + row.optString("home_score");
             line.addView(Ui.text(this, score, 18, Ui.MINT, true));
             line.addView(home, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(Ui.text(this,"   ›",20,Blitz.GOLD,true));
+            line.setFocusable(true);
+            line.setContentDescription("Powtórka "+row.optString("away_team")+" "+score+" "+row.optString("home_team"));
+            line.setOnClickListener(v->openReview(row));
             item.addView(line);
         }
+    }
+
+    private void openReview(JSONObject result){
+        Intent intent=new Intent(this,GameDetailActivity.class);
+        intent.putExtra("game",result.toString());
+        intent.putExtra("review",true);
+        JSONArray games=performance==null?null:performance.optJSONArray("games");
+        for(int i=0;games!=null&&i<games.length();i++){
+            JSONObject row=games.optJSONObject(i);
+            if(row!=null && result.optString("game_id").equals(row.optString("game_id"))){
+                intent.putExtra("official",row.toString());break;
+            }
+        }
+        startActivityForResult(intent,GAME_DETAIL);
     }
 
     private void renderInformation() {
         content.addView(MatchDesign.heading(this, "Informacje", 26));
         Ui.gap(content, this, 8);
-        TextView layout = dataAction("Widok meczów  ·  "
+        TextView layout = dataAction("Widok terminarza  ·  "
                 + (MatchSchedule.compact(this) ? "Lista kompaktowa" : "Karty z kaskami") + "  ▾");
         layout.setOnClickListener(v -> MatchSchedule.chooseLayout(this, this::render));
         content.addView(layout);
@@ -662,6 +719,8 @@ public class MainActivity extends Activity {
                     if (selectedTab == PERFORMANCE_TAB && !isFinishing() && !isDestroyed()) render();
                 }
             });
+            try { StudioData.update(this,download(StudioData.URL+"studio.json")); }
+            catch(Exception ignored){ /* Retain the last usable diagnostics. */ }
         }).start();
     }
 
@@ -670,7 +729,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.10.0");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.11.0");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());

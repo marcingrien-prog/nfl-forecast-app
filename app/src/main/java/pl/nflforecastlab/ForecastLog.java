@@ -32,6 +32,9 @@ final class ForecastLog {
                         .put("prob_home",g.getDouble("prob_home")).put("adjusted_home",RosterOdds.probability(g)).put("rank",Reliability.rank(g,games))
                         .put("featured",r.featured).put("pick",pick.winner).put("voted",pick.voted)
                         .put("snapshot",feed.optString("source_retrieved_utc"));
+                row.put("warning_v1",new StudioModel(g,StudioData.read(context),true).key());
+                if (Double.isFinite(g.optDouble("away_points"))&&Double.isFinite(g.optDouble("home_points")))
+                    row.put("away_points",g.optDouble("away_points")).put("home_points",g.optDouble("home_points"));
                 // Frozen 2026 coefficient fitted on 2016–25, v52. Never exposed as live odds.
                 if (r.lastWeek && g.optInt("season")==2026 && r.chance>=.65) {
                     double shadow=1/(1+(1-r.chance)/r.chance*Math.exp(.28081370907160585));

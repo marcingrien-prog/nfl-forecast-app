@@ -46,7 +46,7 @@ final class GameInsights {
         Ui.gap(content,a,8);
     }
 
-    private static void compare(Activity a,LinearLayout box,JSONObject game,SevenPick pick) {
+    static void compare(Activity a,LinearLayout box,JSONObject game,SevenPick pick) {
         String away=game.optString("away_team"),home=game.optString("home_team");
         double p=RosterOdds.probability(game);
         comparison(a,box,"Elo",game.optDouble("prob_home_elo",Double.NaN),false);
@@ -87,7 +87,7 @@ final class GameInsights {
         Ui.gap(box,a,3);
     }
 
-    private static void history(Activity a,LinearLayout box,JSONObject g,String snapshot,boolean local) {
+    static void history(Activity a,LinearLayout box,JSONObject g,String snapshot,boolean local) {
         ProbabilityHistory trend=new ProbabilityHistory(g,Instant.now());
         String id=g.optString("game_id");
         if(local && id.matches("[0-9]{4}_[0-9]{2}_[A-Z]{2,3}_[A-Z]{2,3}")) {
