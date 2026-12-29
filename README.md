@@ -1,26 +1,36 @@
 # NFL Forecast Lab for Android
 
-Prywatna aplikacja Android wyświetlająca prognozy NFL. Przy otwarciu pobiera publiczne wyniki z nflverse i prognozy z [nfl-forecast-feed](https://github.com/marcingrien-prog/nfl-forecast-feed). Ostatni plik prognoz pozostaje dostępny offline. Aplikacja nie wysyła danych użytkownika, nie pokazuje kursów ani zakładów.
+Aplikacja na Androida wyświetlająca prognozy NFL. Przy otwarciu pobiera publiczne wyniki z nflverse i prognozy z [nfl-forecast-feed](https://github.com/marcingrien-prog/nfl-forecast-feed). Ostatni plik prognoz pozostaje dostępny offline. Aplikacja nie wysyła danych użytkownika, nie pokazuje kursów ani zakładów.
 
 Ekran główny pokazuje nadchodzące mecze sezonu regularnego i, gdy źródło publikuje konkretne pary, play-offów. Dotknięcie spotkania otwiera szczegóły: szanse obu drużyn, średnie prognozowanych punktów, osobne zakresy 80%, porównanie z bazowym Elo i opisowe profile zagrywek dostępnych przed prognozą. Ekran nazywa rundy play-offów i opisuje użyty tam model punktów. Logotypy drużyn są pobierane z ESPN CDN i zapisywane prywatnie na urządzeniu po pierwszym pobraniu. Bez wcześniejszego pobrania offline wyświetla się skrót drużyny. Logotypy nie są częścią danych na licencji nflverse.
 
 Od wersji 0.2.2 szczegóły meczu pokazują osobno szanse według Elo i modelu sytuacyjnego oraz ich wagę w prognozie końcowej, jeśli te pola są obecne w feedzie. Starsze zapisane prognozy nadal otwierają się bez tych dodatkowych danych.
 
-W zakładce Actions uruchom ręcznie `Build Android APK` tylko do testów. Po udanej kompilacji pobierz artefakt `nfl-forecast-lab-debug-apk`. To wersja podpisana kluczem debug runnera; kolejne kompilacje mogą mieć inny klucz, więc instalacja nowej wersji może wymagać odinstalowania poprzedniej. Do zwykłych aktualizacji używaj podpisanego wydania. Aplikacja wymaga Androida 8.0 lub nowszego.
+## Instalacja na telefonie
+
+Po pierwszej udanej publikacji pobierz [podpisany APK](https://github.com/marcingrien-prog/nfl-forecast-app/releases/latest/download/nfl-forecast-lab.apk) z [GitHub Releases](https://github.com/marcingrien-prog/nfl-forecast-app/releases). Wymagany jest Android 8 lub nowszy. Jeśli masz wcześniejsze podpisane wydanie, zainstaluj aktualizację bez odinstalowywania aplikacji. Jeśli Android odrzuci aktualizację, sprawdź wersję i podpis przed usunięciem jakichkolwiek danych.
+
+Plik `SHA256SUMS.txt` przy wydaniu służy do sprawdzenia pobranego pliku. Workflow `Build Android APK` przygotowuje wyłącznie wersję testową z osobnym podpisem.
 
 ## Wersja 0.9.9
 
 Widok listy i karty z kaskami przełącza się obok numeru kolejki. Aplikacja pamięta wybór. Podsumowanie wskazuje liczbę dostępnych prognoz, kompletnych raportów obu stron i pełnych głosowań dla kwalifikujących się meczów. Braki można odfiltrować. Terminarz i wyniki używają czasu polskiego. Przy potwierdzonej zmianie godziny starszy typ znika do czasu aktualizacji prognozy. Dane wstępne są oznaczane.
 
-Po udanym obliczeniu generator zapisuje w prywatnym repozytorium dodatkowy plik `seven/ballots/mobile/RRRR_KK.json`. Nie przenoś go do publicznego repozytorium. Najnowszy pakiet trafia do kolejnego prywatnego wydania. Do już zainstalowanej wersji 0.9.9 można go dodać w sekcji Informacje, wybierając „Wczytaj prognozę lub pakiet SPLOT”. Pakiet obejmuje godziny i głosy, a prognozy nadal są pobierane online. Wymagamy zgodnego meczu, kolejki i terminu. Nie wczytujemy zakończonych głosowań ani nie zmieniamy historycznych typów. Brak pliku oznacza użycie zwykłego modelu. Po przejściu z wcześniejszej wersji bezpiecznie wczytaj ponownie potrzebny pakiet, bo stary indeks głosów nie zawierał godzin.
+Generator [Weekly SPLOT ballots](.github/workflows/seven.yml) uruchamia się przy upublicznieniu projektu, według harmonogramu i na żądanie. Po udanym obliczeniu zapisuje do repozytorium głosy i [pakiet dla Androida](seven/ballots/mobile) o nazwie `RRRR_KK.json`. Obliczenia i wydanie APK przebiegają niezależnie. Wersja instalacyjna zawiera najnowszy pakiet dostępny w momencie pobrania kodu do budowania. Jeśli głosy pojawią się później, pobierz plik JSON dla właściwej kolejki. W aplikacji od 0.9.9 wybierz „Informacje” i „Wczytaj prognozę lub pakiet SPLOT”.
+
+Aplikacja sprawdza zgodność drużyn, kolejki i godziny rozpoczęcia. Import pomija rozpoczęte spotkania i nie zmienia historii. Bez głosów aplikacja korzysta z podstawowego modelu. Po przejściu ze starszej wersji wczytaj ponownie potrzebny pakiet, bo poprzedni indeks głosów nie zawierał godzin.
 
 Testy logiki wykonuje `gradle :app:testReleaseUnitTest`. Generator sprawdza się przez `python -B seven/test_weekly.py`. Przed wydaniem sprawdź oba widoki na 320 i 411 dp, większą czcionkę, import, utratę sieci i przejście przez godzinę rozpoczęcia.
 
 ## Wydania z trwałym podpisem
 
-Workflow `Build signed private release` buduje APK ręcznie lub po zmianie znacznika wersji na głównej gałęzi. Używa dwóch sekretów prywatnego repozytorium: `NFL_KEYSTORE_B64` (plik JKS zakodowany w Base64) i `NFL_SIGNING_PASSWORD`. Klucz wewnątrz JKS ma alias `nflforecast`, a hasło klucza jest takie samo jak hasło magazynu. Workflow numeruje kolejne wydania przez `versionCode`, korzystając z numeru uruchomienia, oraz sprawdza certyfikat podpisu. Plik JKS i hasło nie mogą trafić do Git; potrzebna jest też niezależna kopia zapasowa, ponieważ utrata klucza uniemożliwi zwykłą aktualizację aplikacji. [Zasady podpisywania Androida](https://developer.android.com/studio/publish/app-signing).
+[Build signed Android release](.github/workflows/build-release.yml) działa na `main` w oryginalnym repozytorium. Startuje po zmianie widoczności na publiczną, po zmianie znacznika wersji w `.github/version-*` lub ręcznie z zakładki Actions. Przy kolejnych wydaniach zmień domyślne `versionName` w `app/build.gradle.kts` i dodaj pasujący znacznik. Kod wersji Androida to numer uruchomienia powiększony o 28, czyli numer ostatniego prywatnego wydania.
 
-Źródło danych: nflverse i Lee Sharpe, [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). Prognozy i wskaźniki wyliczono z danych źródłowych. Kod aplikacji pozostaje w tym prywatnym repozytorium, a publicznie dostępny jest tylko feed prognoz i jego kod przeliczania.
+Testy i kompilacja odbywają się bez danych podpisu. Dopiero krok podpisujący używa sekretów GitHub Actions `NFL_KEYSTORE_B64` oraz `NFL_SIGNING_PASSWORD`. Alias w magazynie JKS to `nflforecast`. Hasło klucza jest takie samo jak hasło magazynu. Klucz i hasło przechowuj poza repozytorium wraz z bezpieczną kopią zapasową.
+
+Przed publikacją proces sprawdza identyfikator aplikacji, wersję, podpis oraz zgodność certyfikatu z wydaniem 0.9.8. Osobne zadanie sprawdza sumę kontrolną i publikuje APK i plik z sumą SHA-256 w GitHub Releases wyłącznie dla publicznego repozytorium. Więcej informacji zawierają [zasady podpisywania Androida](https://developer.android.com/studio/publish/app-signing).
+
+Źródło danych: nflverse i Lee Sharpe, [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). Prognozy i wskaźniki wyliczono z danych źródłowych.
 
 ## Cztery sygnały informacyjne SPLOT
 
@@ -32,6 +42,6 @@ Przed wydaniem sprawdź wersję z generatorem splot_signals_v1 w nfl-forecast-fe
 
 Terminarz i ranking używają tych samych prawdopodobieństw. Od 80% model wyróżnia spotkanie REG poza ostatnią kolejką. Procenty dotyczą wyłącznie modelu. Historia w Reliability.java pochodzi z rekonstrukcji do W14 2026. Przy aktualizacji danych uruchom prywatny generator v22/export_reliability.py. Statystyki oficjalnego źródła nie rozliczają siedmiu głosów.
 
-Poniżej 65% w REG o typie decydują minimum cztery z siedmiu głosów. Opcjonalny obiekt splot_seven_v1 zawiera game_id i kody drużyn pod kluczami v1, v4, v5, v6, v7, v8, v12. Brak lub błąd oznacza powrót do typu modelu. Pakiet W15 jest w zasobach. Dla kolejnych tygodni w prywatnym laboratorium po wygenerowaniu siedmiu tabel należy uruchomić research/splot/export_seven.py z wejściowym i wyjściowym plikiem prognoz JSON. Wczytanie gotowego pliku w sekcji informacji zachowuje głosy także po odświeżeniu tej samej kolejki. Nie wstawiaj do feedu danych prywatnych.
+Poniżej 65% w REG o typie decydują minimum cztery z siedmiu głosów. Opcjonalny obiekt splot_seven_v1 zawiera game_id i kody drużyn pod kluczami v1, v4, v5, v6, v7, v8, v12. Brak lub błąd oznacza powrót do typu modelu. Głosy nie zawierają dziennika użytkownika. Przy kolejnych aktualizacjach tej samej kolejki aplikacja zachowuje zgodne głosy.
 
 Pierwsza prognoza z domyślnego źródła pobrana przed kickoffem jest zapisywana lokalnie w private_predictions_v1. W18 2026 dla grupy od 65% zawiera też próbny wynik modelu z badania 52. Wpisy nie są wysyłane. Automatyczna kopia zapasowa Android jest wyłączona.

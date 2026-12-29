@@ -1,9 +1,10 @@
-name: Private weekly SPLOT ballots
+name: Weekly SPLOT ballots
 on:
+  public:
   workflow_dispatch:
   push:
     branches: [main, forecast/seven]
-    paths: ['seven/ready.json', '.github/workflows/seven.yml', 'seven/weekly.py']
+    paths: ['seven/ready.json', 'seven/weekly.py']
   schedule:
     - cron: '45 12 * 1,9-12 *'
     - cron: '15 7,18 * 1,9-12 2-5'
@@ -14,10 +15,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
+    if: github.repository == 'marcingrien-prog/nfl-forecast-app' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/forecast/seven')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Test full and partial weeks offline
         run: python -B seven/test_weekly.py
       - name: Check fixtures
@@ -32,5 +34,5 @@ jobs:
           git add seven/ballots
           if ! git diff --cached --quiet; then
             git commit -m "Save computed pregame ballots"
-            git push
+            git push origin "HEAD:$GITHUB_REF"
           fi
