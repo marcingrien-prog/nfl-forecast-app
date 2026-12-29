@@ -210,10 +210,23 @@ for w, h in [(640, 1420), (822, 1826)]:
     tap(nodes, "Mecze")
     nodes = capture(f"hero-{w//2}")
     tap(nodes, "Otwórz terminarz")
-adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+# Recover from airplane mode without pressing refresh. The runner may need
+# several seconds to return a working default route to the emulator.
 adb("shell", "am", "force-stop", APP)
 launch()
-time.sleep(6)
-nodes = capture("online")
+nodes = capture("no-network")
+assert any("offline" in t.lower() for t in texts(nodes))
+adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+for attempt in range(7):
+    time.sleep(6)
+    nodes = capture("online")
+    if not any(t in " ".join(texts(nodes)).lower() for t in ("offline","z pamięci","↻")):
+        break
 tap(nodes, "Otwórz terminarz")
-card_screen(capture("online-cards"))
+nodes = capture("online-cards")
+card_screen(nodes)
+assert not any("offline" in t.lower() for t in texts(nodes)), texts(nodes)[:9]
+tap(nodes, "Mecze")
+nodes = capture("online-home")
+tap(nodes, "ANALIZA MECZU")
+capture("online-match")

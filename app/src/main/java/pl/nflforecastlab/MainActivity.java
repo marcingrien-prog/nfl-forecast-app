@@ -111,6 +111,23 @@ public class MainActivity extends Activity {
     private boolean loading = false;
     private long lastAttempt;
     private final android.os.Handler syncHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean foreground;
+    private int retryIndex;
+    private static final long[] RETRY_DELAYS={5_000L,30_000L,120_000L};
+    private final Runnable retrySync=()->{
+        if(!foreground||loading||isFinishing()||isDestroyed()||!retryNeeded())return;
+        if(!DEFAULT_FEED.equals(getPreferences(MODE_PRIVATE).getString("forecast_url",DEFAULT_FEED)))return;
+        retryIndex++;
+        refreshOnline(false);
+    };
+    private boolean retryNeeded(){
+        return syncNote.startsWith("Offline")||syncNote.startsWith("Część");
+    }
+    private void retryLater(){
+        syncHandler.removeCallbacks(retrySync);
+        if(foreground&&retryNeeded()&&retryIndex<RETRY_DELAYS.length)
+            syncHandler.postDelayed(retrySync,RETRY_DELAYS[retryIndex]);
+    }
     private final Runnable checkSync = new Runnable() {
         @Override public void run() {
             boolean expired = selectedTab == 0 && nextChange != null && !nextChange.isAfter(Instant.now());
@@ -123,10 +140,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        foreground=true;
+        if(retryNeeded()&&!loading){retryIndex=0;retryLater();}
         syncHandler.post(checkSync);
     }
 
     @Override protected void onPause() {
+        foreground=false;
+        syncHandler.removeCallbacks(retrySync);
         syncHandler.removeCallbacks(checkSync);
         super.onPause();
     }
@@ -617,9 +638,12 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
-    private void refreshOnline() {
-        refreshPerformance();
+    private void refreshOnline() {refreshOnline(true);}
+    private void refreshOnline(boolean fresh) {
         if (loading) return;
+        syncHandler.removeCallbacks(retrySync);
+        if(fresh)retryIndex=0;
+        refreshPerformance();
         lastAttempt = android.os.SystemClock.elapsedRealtime();
         loading = true;
         status.setText("Odświeżanie…");
@@ -686,6 +710,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 loading = false;
                 syncNote = allOk ? "" : anyOk ? "Część danych z pamięci\n" : "Offline\n";
+                if(!allOk&&DEFAULT_FEED.equals(endpoint))retryLater();
                 render();
             });
         }).start();
