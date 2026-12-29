@@ -19,7 +19,7 @@ def launch():
     time.sleep(3)
 
 
-def capture(name):
+def capture(name, expected=None):
     # UIAutomator does not replace an older XML file when a refresh interrupts a dump.
     for n in range(5):
         time.sleep(.45 if n == 0 else 1.5)
@@ -31,6 +31,9 @@ def capture(name):
         tree = ET.fromstring(adb("exec-out", "cat", xml))
         nodes = [el.attrib for el in tree.iter("node") if el.get("package") == APP]
         visible = texts(nodes)
+        if expected and not any(expected in (n["content-desc"],n["text"]) for n in nodes):
+            print(name, "awaiting", expected, visible[:3], flush=True)
+            continue
         if nodes and not any("Odświeżanie…" in t for t in visible):
             break
     else:
@@ -200,8 +203,9 @@ nodes = capture("ranking")
 tap(nodes, "Terminarz")
 nodes = capture("schedule")
 adb("shell", "settings", "put", "global", "animator_duration_scale", "0")
-tap(nodes, next(t for t in texts(nodes) if re.fullmatch(r"\d\d:\d\d", t)))
-details = capture("details")
+time.sleep(.4)
+tap(nodes, next(t for t in texts(nodes) if t.startswith("✓ TYP")))
+details = capture("details", "Wróć do meczów")
 assert any(n.get("content-desc") == "Wróć do meczów" for n in details)
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 for w, h in [(640, 1420), (822, 1826)]:

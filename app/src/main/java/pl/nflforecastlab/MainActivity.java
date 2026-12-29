@@ -646,7 +646,7 @@ public class MainActivity extends Activity {
         refreshPerformance();
         lastAttempt = android.os.SystemClock.elapsedRealtime();
         loading = true;
-        status.setText("Odświeżanie…");
+        if(fresh)status.setText("Odświeżanie…");
         final String endpoint = getPreferences(MODE_PRIVATE).getString("forecast_url", DEFAULT_FEED);
         new Thread(() -> {
             boolean forecastOk = false;
@@ -709,6 +709,11 @@ public class MainActivity extends Activity {
             final boolean anyOk = forecastOk || resultsOk;
             runOnUiThread(() -> {
                 loading = false;
+                // Keep the active touch target and scroll position during a failed retry.
+                if(!fresh&&!anyOk&&syncNote.startsWith("Offline")){
+                    retryLater();
+                    return;
+                }
                 syncNote = allOk ? "" : anyOk ? "Część danych z pamięci\n" : "Offline\n";
                 if(!allOk&&DEFAULT_FEED.equals(endpoint))retryLater();
                 render();
