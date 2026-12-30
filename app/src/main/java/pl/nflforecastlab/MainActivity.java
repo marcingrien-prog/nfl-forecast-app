@@ -253,7 +253,8 @@ public class MainActivity extends Activity {
         Arena.backdrop(root);
         MatchDesign.screenPadding(this, root, 7, 0, 3);
         header=Ui.row(this);
-        status = Ui.text(this, "", 12, Ui.MUTED, false);
+        header.setBackgroundColor(0xff090d23);
+        status = Ui.text(this, "", 13, Ui.MUTED, false);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(Ui.dp(this,6),0,0,0);
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -346,11 +347,9 @@ public class MainActivity extends Activity {
             return;
         }
         if(selectedTab==0&&!scheduleOpen&&feature())return;
-        if(selectedTab==0)Arena.banner(this,content);
-        else content.addView(header);
         if (selectedTab == 0) renderForecasts();
         else if (selectedTab == 1) renderResults();
-        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, RecentSettlement.merge(performance, recentGames, Instant.now()), this::render);
+        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, RecentSettlement.merge(performance, recentGames, Instant.now()), header, this::render);
         else renderInformation();
         if (!loading) {
             status.setText(syncNote + (calendarStatus == null ? updateTimes() : calendarStatus));
@@ -388,6 +387,7 @@ public class MainActivity extends Activity {
         boolean standard = usesDefaultSchedule();
         GameCalendar.Round round = currentRound(Instant.now());
         nextChange = round.nextChange;
+        new LeaguePanels(this,content).cover(7,"NFL  PROGNOZY  GPT","TERMINARZ","Czas polski   /   Warszawa",103);
         if (round.ready.isEmpty()) {
             TextView zone=Ui.text(this,"Strefa kolejki   ·   Play-off   ›",16,Blitz.GOLD,true);
             zone.setGravity(Gravity.CENTER);
@@ -448,46 +448,27 @@ public class MainActivity extends Activity {
     }
 
     private void renderResults() {
-        content.addView(Ui.text(this, "Ostatnie wyniki", 28, Ui.WHITE, true));
-        Ui.gap(content, this, 6);
-        content.addView(Ui.text(this, "Wybierz mecz, żeby zobaczyć przebieg i porównać prognozę.", 13, Ui.MUTED, false));
-        Ui.gap(content, this, 18);
-        if (recentGames.length() == 0) {
-            content.addView(Ui.text(this, "Wyniki pojawią się po synchronizacji.", 15, Ui.MUTED, false));
-            return;
+        LeaguePanels panels=new LeaguePanels(this,content);
+        Broadcast ui=new Broadcast(this);
+        String previousDay=null;
+        boolean lead=true;
+        for(int i=0;i<Math.min(32,recentGames.length());i++){
+            JSONObject row=recentGames.optJSONObject(i);
+            if(row==null)continue;
+            LocalDate local=MatchDesign.day(row);
+            String day=local==null?row.optString("gameday"):local.toString();
+            if(!lead&&!day.equals(previousDay)){
+                previousDay=day;
+                ui.title(content,gameDate(day));
+            }
+            panels.result(row,gameDate(day),lead,()->openReview(row));
+            if(lead)content.addView(header);
+            lead=false;
         }
-        String previousDay = null;
-        LinearLayout item = null;
-        for (int i = 0; i < Math.min(32, recentGames.length()); i++) {
-            JSONObject row = recentGames.optJSONObject(i);
-            if (row == null) continue;
-            LocalDate local = MatchDesign.day(row);
-            String day = local == null ? row.optString("gameday") : local.toString();
-            if (!day.equals(previousDay)) {
-                previousDay = day;
-                content.addView(Ui.text(this, gameDate(day), 14, Ui.MUTED, true));
-                Ui.gap(content, this, 7);
-                item = Ui.column(this);
-                item.setBackground(Ui.background(Ui.PANEL, 16, this));
-                int inset = Ui.dp(this, 14);
-                item.setPadding(inset, 0, inset, 0);
-                content.addView(item);
-                Ui.gap(content, this, 16);
-            } else Ui.divider(item, this);
-            LinearLayout line = Ui.row(this);
-            line.setMinimumHeight(Ui.dp(this, 52));
-            TextView away = Ui.text(this, row.optString("away_team"), 16, Ui.WHITE, true);
-            TextView home = Ui.text(this, row.optString("home_team"), 16, Ui.WHITE, true);
-            home.setGravity(Gravity.END);
-            line.addView(away, new LinearLayout.LayoutParams(0, -2, 1));
-            String score = row.optString("away_score") + " – " + row.optString("home_score");
-            line.addView(Ui.text(this, score, 18, Ui.MINT, true));
-            line.addView(home, new LinearLayout.LayoutParams(0, -2, 1));
-            line.addView(Ui.text(this,"   ›",20,Blitz.GOLD,true));
-            line.setFocusable(true);
-            line.setContentDescription("Powtórka "+row.optString("away_team")+" "+score+" "+row.optString("home_team"));
-            line.setOnClickListener(v->openReview(row));
-            item.addView(line);
+        if(lead){
+            panels.cover(9,"NFL  PROGNOZY  GPT","WYNIKI","Ostatnie spotkania",148);
+            content.addView(header);
+            ui.note(content,"Wyniki pojawią się po synchronizacji.",Ui.MUTED);
         }
     }
 
@@ -506,23 +487,23 @@ public class MainActivity extends Activity {
     }
 
     private void renderInformation() {
-        content.addView(MatchDesign.heading(this, "Informacje", 26));
-        Ui.gap(content, this, 8);
+        Instant now=Instant.now();
+        GameCalendar.Round round=currentRound(now);
+        RoundHealth health=new RoundHealth(round.ready,now);
+        int ready=round.ready.size(),all=ready+round.waiting.size();
+        Broadcast ui=new Broadcast(this);
+        LeaguePanels panels=new LeaguePanels(this,content);
+        panels.cover(5,"NFL  PROGNOZY  GPT","INFO","Ustawienia i przewodnik",143);
+        panels.stats(new String[]{"PROGNOZY","SKŁADY","SPLOT"},
+                new String[]{coverage(ready,all),coverage(health.reports,health.regular),coverage(health.voted,health.eligible)},
+                new int[]{Broadcast.GOLD,Broadcast.ICE,Broadcast.WHITE});
+        content.addView(header);
+        ui.title(content,"Ustawienia");
         TextView layout = dataAction("Widok terminarza  ·  "
                 + (MatchSchedule.compact(this) ? "Lista kompaktowa" : "Karty z kaskami") + "  ▾");
         layout.setOnClickListener(v -> MatchSchedule.chooseLayout(this, this::render));
         content.addView(layout);
-        Instant now = Instant.now();
-        GameCalendar.Round round = currentRound(now);
-        if (!round.ready.isEmpty()) {
-            RoundHealth health = new RoundHealth(round.ready, now);
-            String summary = "Prognozy  " + round.ready.size() + "/" + (round.ready.size()+round.waiting.size());
-            if (health.regular>0) summary += "\n" + health.label();
-            TextView coverage = Ui.text(this, summary, 15, Ui.MUTED, false);
-            coverage.setContentDescription(summary.replace("/", " z ").replace(" · ", ". "));
-            content.addView(coverage);
-            Ui.gap(content, this, 8);
-        }
+        Ui.divider(content,this);
         boolean comparison=getPreferences(MODE_PRIVATE).getBoolean(PointCheck.ENABLED,false);
         TextView mode=dataAction("Korekta punktowa  ·  "+(comparison?"Włączona":"Wyłączona"));
         mode.setTextColor(comparison ? Ui.CYAN : Ui.MINT);
@@ -542,6 +523,7 @@ public class MainActivity extends Activity {
         });
         content.addView(mode);
         Ui.gap(content,this,8);
+        ui.title(content,"Przewodnik");
         infoLine("Jak czytać typ i procenty?",
                 "Typ wskazuje drużynę wybraną przez aplikację. Procenty pokazują szanse według Elo i modelu sytuacyjnego po ewentualnej korekcie składu.\n\n"
                 + "Jeśli faworyt ma mniej niż 65% w sezonie zasadniczym, o typie decyduje większość z siedmiu głosów SPLOT, o ile dostępne są wszystkie. Typ może wtedy wskazać drużynę z niższym procentem. Głosy nie zmieniają szans. Punkty prognozuje model Ridge.\n\nOpcjonalna korekta punktowa działa również bez głosów SPLOT. Wtedy typ pozostaje zgodny z wyższym procentem. Linia rynkowa z terminarza może przesunąć szanse do 10 pkt proc., maksymalnie do 64,9%. Typ zmienia się tylko wtedy, gdy szanse po korekcie, prognoza punktowa i linia wskazują tę samą stronę, a linia wskazuje większą przewagę od naszej prognozy punktów.");
@@ -552,11 +534,11 @@ public class MainActivity extends Activity {
         infoLine("Jak liczymy skuteczność?",
                 "Baza pokazuje prognozę sprzed kolejki. Pierwszy i ostatni typ pochodzą z synchronizacji telefonu przed meczem. W sekcji błędów można porównać obie reguły na tych samych meczach z kompletem danych. Remisy pomijamy w trafności.");
         infoLine("Skąd pochodzą dane?",
-                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Kaski to ilustracje w barwach klubów dostępne offline.");
+                "Dane meczowe pochodzą z nflverse (CC BY 4.0). Składy sprawdzamy w nflverse, NFL i wybranych komunikatach klubów. Zawodnicy i kaski to ilustracje dostępne offline. Stroje reprezentują drużyny, a ich wybór nie potwierdza stroju ani składu na dany mecz.");
         infoLine("Co zostaje na telefonie?",
                 "Ostatnio pobrany plik prognoz i zapisane logotypy są dostępne offline. Pierwszą i ostatnią prognozę z domyślnego źródła oraz porównanie trybu testowego zapisujemy tylko na tym urządzeniu. W ostatniej kolejce 2026 sprawdzamy osobno korektę ryzyka bez wpływu na widoczne szanse.");
         Ui.gap(content, this, 14);
-        content.addView(MatchDesign.heading(this, "Źródło prognoz", 19));
+        ui.title(content,"Źródło prognoz");
         Ui.gap(content, this, 6);
         content.addView(Ui.text(this, "Pakiet SPLOT uzupełnia tylko głosy dla tej samej kolejki i godziny. Po odświeżeniu pozostaje na telefonie.", 14, Ui.MUTED, false));
         TextView importButton = dataAction("Wczytaj prognozę lub pakiet SPLOT");
@@ -582,8 +564,15 @@ public class MainActivity extends Activity {
         content.addView(endpointButton);
     }
 
+    private String coverage(int count,int total){
+        return total==0?"—":count+" / "+total;
+    }
+
     private TextView dataAction(String text) {
-        TextView button = Ui.text(this, text, 15, Ui.MINT, true);
+        TextView button=Ui.text(this,text,17,Ui.MINT,true);
+        button.getPaint().setTextSkewX(-.11f);
+        button.setPadding(Ui.dp(this,14),Ui.dp(this,6),Ui.dp(this,10),Ui.dp(this,6));
+        button.setBackgroundColor(Ui.PANEL);
         button.setMinHeight(Ui.dp(this, 48));
         button.setGravity(Gravity.CENTER_VERTICAL);
         button.setFocusable(true);
@@ -592,13 +581,14 @@ public class MainActivity extends Activity {
 
     private void infoLine(String title, String value) {
         LinearLayout card = Ui.column(this);
-        card.setBackground(Ui.background(Ui.PANEL, 14, this));
+        card.setBackgroundColor(Ui.PANEL);
         int pad = Ui.dp(this, 14);
         card.setPadding(pad, 0, pad, 0);
         LinearLayout row = Ui.row(this);
         row.setMinimumHeight(Ui.dp(this, 54));
         row.setFocusable(true);
-        TextView label = Ui.text(this, title, 16, Ui.WHITE, true);
+        TextView label = Ui.text(this, title, 17, Ui.WHITE, true);
+        label.getPaint().setTextSkewX(-.11f);
         label.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         TextView indicator = Ui.text(this, "", 22, Ui.MINT, false);
@@ -621,7 +611,7 @@ public class MainActivity extends Activity {
         });
         update.run();
         content.addView(card);
-        Ui.gap(content, this, 8);
+        Ui.divider(content,this);
     }
 
     private void editEndpoint() {
@@ -760,7 +750,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.11.0");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.12.0");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());

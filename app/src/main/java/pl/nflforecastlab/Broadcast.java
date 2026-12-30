@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 
-/** Native text, team marks and controls over illustration plates, in relative coordinates. */
+/** Native text, club portraits and controls over illustration plates, in relative coordinates. */
 final class Broadcast {
     static final int GOLD=0xffffd01b, ICE=0xffe6c6ff, VIOLET=0xffac6dff, PEACH=0xffffdbb2,
         RED=0xffff635c, INK=0xff04071a, WHITE=0xfffafaff, SOFT=0xffc7cce3, GREEN=0xff61edbe;
@@ -110,15 +110,34 @@ final class Broadcast {
             snow=(code>=71&&code<=77)||code==85||code==86;
             wet=snow||(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95;
         }
+        Bitmap visitor,host;
+        final RectF roadBox=new RectF(),homeBox=new RectF();
+        Shader stadiumShade,roadLight,homeLight;
+        int leftColor,rightColor;
         Stage(int kind){
             super(a);
             type=kind;
             setWillNotDraw(false);setBackgroundColor(INK);
-            photo=kind<0?null:Arena.art(a,kind==0?"kickoff":"studio");
-            if(photo!=null&&kind>0){
-                int tile=kind-1,x=tile%2,y=tile/2,w=photo.getWidth()/2,h=photo.getHeight()/2;
+            photo=kind<0 ? null : Arena.art(a,kind>=5&&kind<=8?"desk":kind==4?"studio":"kickoff");
+            if(photo==null)src=null;
+            else if(kind>=4&&kind<=8){
+                int tile=kind==4?3:kind-5,x=tile%2,y=tile/2,w=photo.getWidth()/2,h=photo.getHeight()/2;
                 src=new Rect(x*w+2,y*h+2,(x+1)*w-2,(y+1)*h-2);
-            }else src=null;
+            }else{
+                int h=photo.getHeight()/2,y=kind==9?h:0;
+                src=new Rect(0,y+2,photo.getWidth(),y+h-2);
+            }
+        }
+        Stage matchup(String away,String home){
+            if(away!=null){
+                visitor=TeamArt.player(a,away,true);
+                leftColor=Arena.accent(away);
+            }
+            if(home!=null){
+                host=TeamArt.player(a,home,false);
+                rightColor=Arena.accent(home);
+            }
+            return this;
         }
         void at(View v,double x,double y,double w,double h){
             positions.add(new RectF((float)x,(float)y,(float)(x+w),(float)(y+h)));
@@ -126,15 +145,6 @@ final class Broadcast {
         }
         TextView text(String s,int size,int color,double x,double y,double w,double h){
             TextView t=font(s,size,color);at(t,x,y,w,h);return t;
-        }
-        void mark(String team,double x,double y,double w,double h,int color){
-            FrameLayout box=new FrameLayout(a);
-            ImageView image=new ImageView(a);
-            TextView letters=font(team,29,color);
-            box.addView(letters,new FrameLayout.LayoutParams(-1,-1));
-            box.addView(image,new FrameLayout.LayoutParams(-1,-1));
-            TeamLogos.bind(a,image,letters,team);
-            at(box,x,y,w,h);
         }
         @Override protected void onMeasure(int ws,int hs){
             int w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);
@@ -174,28 +184,61 @@ final class Broadcast {
         }
         @Override protected void onSizeChanged(int w,int h,int ow,int oh){
             if(w<=0||h<=0)return;
-            dst.set(0,0,w,h);
+            if(photo==null)return;
+            // Keep the photographic aspect ratios even on narrow and landscape phones.
+            float size=type==0?.58f*h:h;
+            float scale=Math.max(w/(float)src.width(),size/src.height());
+            float width=scale*src.width(),height=scale*src.height();
+            float x=(w-width)/2f, y=(size-height)*.5f+(type==0?.147f*h:0);
+            dst.set(x,y,x+width,y+height);
+            if(type>=5){
+                shade=new LinearGradient(0,0,w,0,new int[]{0xdb04071a,0x9904071a,0x0004071a},
+                    new float[]{0,.39f,.79f},Shader.TileMode.CLAMP);
+                return;
+            }
             if(type==0){
-                dst.set(0,.067f*h,w,.79f*h);
-                shade=new LinearGradient(0,0,0,h,new int[]{INK,0x9904071a,0x0004071a,0x0004071a,INK},
-                    new float[]{0,.07f,.23f,.58f,.79f},Shader.TileMode.CLAMP);
-            }else if(type==2||type==3){
-                int[] tones={INK,0xeb04071a,0x4b04071a,0x1404071a};
-                boolean left=type==2;
-                shade=new LinearGradient(left?0:w,0,left?w:0,0,tones,new float[]{0,.34f,.63f,1},Shader.TileMode.CLAMP);
-                float span=Math.min(w,h*1.72f);
-                dst.set(left?w-span:0,0,left?w:span,h);
-            }else if(type>0)shade=new LinearGradient(0,0,0,h,new int[]{0xc904071a,0x2204071a,0x0504071a,INK},
-                    new float[]{0,.25f,.59f,1},Shader.TileMode.CLAMP);
+                stadiumShade=vertical(h,new int[]{INK,0x1504071a,0x0004071a,INK},
+                        new float[]{.15f,.31f,.55f,.725f});
+            }else if(type!=4)stadiumShade=vertical(h,new int[]{0xf604071a,0x3804071a,0x2004071a,INK},
+                    new float[]{0,.34f,.65f,1});
+            if(visitor==null&&host==null)return;
+            boolean solo=type==2||type==3;
+            float top=type==0?.22f*h:solo?.035f*h:.18f*h;
+            float span=type==0?Math.min(.51f*w,.35f*h):solo?Math.min(.48f*w,.8f*h):Math.min(.44f*w,.58f*h);
+            float inset=type==0?.014f*w:solo?0:span*.15f;
+            float bottom=top+span*4/3;
+            roadBox.set(-inset,top,span-inset,bottom);
+            homeBox.set(w-span+inset,top,w+inset,bottom);
+            if(visitor!=null)roadLight=light(span*.4f,top+span*.65f,span,leftColor);
+            if(host!=null)homeLight=light(w-span*.4f,top+span*.65f,span,rightColor);
+            float end=Math.min(bottom/h,1);
+            if(solo){
+                float gradient=span*1.35f;
+                shade=new LinearGradient(visitor==null?w:0,0,visitor==null?w-gradient:gradient,0,
+                        new int[]{0x0004071a,0x1204071a,0xe204071a,INK},new float[]{0,.44f,.83f,1},Shader.TileMode.CLAMP);
+            }else shade=vertical(h,new int[]{0x0004071a,0x7904071a,INK},
+                    new float[]{end-.128f,end-.052f,end});
+        }
+        private Shader vertical(float h,int[] colors,float[] at){
+            return new LinearGradient(0,0,0,h,colors,at,Shader.TileMode.CLAMP);
+        }
+        private Shader light(float x,float y,float radius,int color){
+            return new RadialGradient(x,y,radius,0x99000000|(color&0xffffff),color&0xffffff,Shader.TileMode.CLAMP);
+        }
+        private void wash(Canvas c, Shader shader){
+            if(shader==null)return;
+            paint.setShader(shader);c.drawRect(0,0,getWidth(),getHeight(),paint);
+            paint.setShader(null);
         }
         @Override protected void onDraw(Canvas c){
             if(photo==null)return;
             paint.setShader(null);paint.setColor(Color.WHITE);
             c.drawBitmap(photo,src,dst,paint);
-            if(shade!=null){
-                paint.setShader(shade);c.drawRect(0,0,getWidth(),getHeight(),paint);
-                paint.setShader(null);
-            }
+            wash(c,stadiumShade);
+            wash(c,roadLight);wash(c,homeLight);
+            if(visitor!=null)c.drawBitmap(visitor,null,roadBox,paint);
+            if(host!=null)c.drawBitmap(host,null,homeBox,paint);
+            wash(c,shade);
             if(wet&&ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus()){
                 long t=android.os.SystemClock.uptimeMillis();
                 paint.setColor(0x4ac6d3ff);
@@ -210,13 +253,13 @@ final class Broadcast {
         }
     }
     void home(LinearLayout b,JSONObject g,int index,int count,IntConsumer flip,Runnable calendar,Runnable center,Runnable detail,String note,boolean local){
-        Stage frame=new Stage(0);
+        String away=g.optString("away_team"),home=g.optString("home_team");
+        Stage frame=new Stage(0).matchup(away,home);
         if(local){
             JSONObject weather=StudioContext.weather(new StudioModel(g,StudioData.read(a),true),java.time.Instant.now());
             if(weather!=null)frame.precipitation(weather.optInt("code"));
         }
         frame.flip=flip;
-        String away=g.optString("away_team"),home=g.optString("home_team");
         double p=RosterOdds.probability(g);
         SevenPick pick=SevenPick.of(g);
         String round=MainActivity.playoffLabel(g.optString("game_type"));
@@ -231,8 +274,9 @@ final class Broadcast {
         frame.text(MatchDesign.dateLine(g).toUpperCase(MatchDesign.PL),19,WHITE,.08,.075,.84,.05);
         frame.text(team(away),53,ICE,0,.117,.487,.096);
         frame.text(team(home),53,PEACH,.513,.117,.487,.096);
-        frame.mark(away,.078,.238,.218,.119,ICE);
-        frame.mark(home,.704,.238,.218,.119,PEACH);
+        frame.text(Blitz.city(away).toUpperCase(MatchDesign.PL),16,ICE,.012,.609,.45,.054);
+        frame.text(Blitz.city(home).toUpperCase(MatchDesign.PL),16,PEACH,.538,.609,.45,.054);
+        frame.text("VS",19,GOLD,.433,.607,.134,.054);
         frame.text(Blitz.pct(1-p),52,WHITE,0,.664,.484,.095);
         frame.text(Blitz.pct(p),52,GOLD,.516,.664,.484,.095);
         frame.at(share(p),.036,.763,.928,.015);

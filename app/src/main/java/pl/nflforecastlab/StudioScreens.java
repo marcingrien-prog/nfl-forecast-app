@@ -49,11 +49,9 @@ final class StudioScreens {
         return s.isEmpty()?"":s+("Neutral".equals(game.optString("location"))?"  ·  neutralny teren":"");
     }
     void hero(LinearLayout b){
-        Broadcast.Stage f=ui.new Stage(1);
+        Broadcast.Stage f=ui.new Stage(1).matchup(away,home);
         f.text(MatchDesign.dateLine(game).toUpperCase(MatchDesign.PL),18,WHITE,.07,0,.86,.10);
         f.text(venue(),14,GOLD,.08,.096,.84,.075);
-        f.mark(away,.082,.182,.148,.154,ICE);
-        f.mark(home,.77,.182,.148,.154,PEACH);
         f.text("PROGNOZA",15,GOLD,.345,.33,.31,.095);
         TextView score=f.text(score(game,"points"),42,WHITE,.295,.418,.41,.186);
         score.setBackground(ui.slash(0xcc070c22));
@@ -75,8 +73,9 @@ final class StudioScreens {
         b.addView(row);Ui.divider(b,a);
     }
     void feature(LinearLayout b,boolean top,String title,String main,String detail,int page){
-        Broadcast.Stage f=ui.new Stage(top?2:3);
-        double x=top?.01:.42;
+        boolean host=top==(m.fav.isEmpty()||home.equals(m.fav));
+        Broadcast.Stage f=ui.new Stage(host?2:3).matchup(host?null:away,host?home:null);
+        double x=host?.01:.425;
         f.text(title,20,top?GOLD:WHITE,x,.035,.56,.21);
         f.text(main,41,top?GOLD:ICE,x,.235,.56,.375);
         TextView desc=Ui.text(a,detail,15,WHITE,false);
@@ -293,10 +292,8 @@ final class StudioScreens {
         if(n==0||m.fav.isEmpty()){ui.note(b,"Brak porównywalnych spotkań z wcześniejszych kolejek.",SOFT);return;}
         if(similarIndex>=n)similarIndex=0;
         Past s=rows.get(similarIndex);
-        Broadcast.Stage f=ui.new Stage(1);
+        Broadcast.Stage f=ui.new Stage(1).matchup(s.away,s.home);
         f.text("SEZON "+s.id.substring(0,4)+"   •   KOLEJKA "+Integer.parseInt(s.id.substring(5,7)),16,WHITE,.08,.04,.84,.16);
-        f.at(Arena.helmet(a,s.away,true,108),0,.19,.32,.55);
-        f.at(Arena.helmet(a,s.home,false,108),.68,.19,.32,.55);
         f.text(s.a+" – "+s.h,38,GOLD,.27,.25,.46,.31).setBackground(ui.slash(0xdb0a0a1a));
         f.text(s.away,23,WHITE,0,.70,.29,.2);
         f.text(s.home,23,WHITE,.71,.70,.29,.2);
@@ -327,7 +324,7 @@ final class StudioScreens {
         b.removeAllViews();
         Instant kickoff=RosterStatus.parse(game.optString("kickoff_utc"));
         if(kickoff==null){ui.note(b,"Godzina rozpoczęcia czeka na potwierdzenie.",SOFT);return;}
-        Broadcast.Stage f=ui.new Stage(1);
+        Broadcast.Stage f=ui.new Stage(1).matchup(away,home);
         f.text(MatchDesign.dateLine(game).toUpperCase(MatchDesign.PL),19,WHITE,.05,.015,.90,.13);
         f.text(venue(),15,SOFT,.05,.155,.90,.10);
         JSONObject conditions=local?StudioContext.weather(m,Instant.now()):null;
@@ -427,8 +424,9 @@ final class StudioScreens {
                 String kind=e.optString(4),team=e.optString(5);
                 boolean turnover=!"PTS".equals(kind);
                 String title="INT".equals(kind)?"PRZECHWYT":turnover?"STRATA PIŁKI":"PUNKTY";
-                Broadcast.Stage photo=ui.new Stage(turnover?3:2);
-                double x=turnover?.40:.01;
+                boolean road=away.equals(team);
+                Broadcast.Stage photo=ui.new Stage(road?3:2).matchup(road?team:null,road?null:team);
+                double x=road?.40:.01;
                 photo.text("POWTÓRKA    /    "+(e.optInt(0)>4?"DOGRYWKA":e.optInt(0)+". KWARTA")+"    "+e.optString(1),15,GOLD,x,.08,.59,.19);
                 photo.text(title,26,WHITE,x,.30,.59,.24);
                 photo.text((turnover?"Piłkę traci ":"Zdobywa ")+team,17,SOFT,x,.55,.59,.17);

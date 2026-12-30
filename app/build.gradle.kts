@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NFL_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.11.0"
+        versionName = System.getenv("NFL_VERSION_NAME") ?: "0.12.0"
     }
 
     val keystorePath = System.getenv("NFL_RELEASE_KEYSTORE")
@@ -36,7 +36,7 @@ val decodeBlitz by tasks.registering {
     doLast {
         val folder = blitzDir.get().dir("blitz").asFile
         folder.mkdirs()
-        source.asFile.listFiles()!!.filter { it.extension == "b64" && it.nameWithoutExtension !in setOf("stadium","helmet") }.forEach { src ->
+        source.asFile.listFiles()!!.filter { it.extension == "b64" && it.nameWithoutExtension !in setOf("stadium","helmet","banner","bungee","nightfield") }.forEach { src ->
             val ext = when (src.nameWithoutExtension) {
                 "barlow", "bungee", "graduate" -> "ttf"
                 else -> "webp"

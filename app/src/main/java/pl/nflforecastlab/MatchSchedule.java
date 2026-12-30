@@ -43,11 +43,13 @@ final class MatchSchedule {
         String playoff = MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
         String title = playoff.isEmpty() ? forecast.optInt("week") + ". kolejka" : playoff;
         LinearLayout modes = Ui.row(a);
+        modes.setBackgroundColor(Ui.PANEL);
 
         for (boolean value : new boolean[]{false, true}) {
             boolean active = ranking == value;
             TextView control = Ui.text(a, value ? "Ranking" : "Terminarz", 15,
                     active ? Blitz.GOLD : Ui.WHITE, active);
+            control.getPaint().setTextSkewX(-.12f);
             control.setGravity(Gravity.CENTER);
             control.setMinHeight(Ui.dp(a, 48));
             control.setSelected(active);
@@ -145,9 +147,7 @@ final class MatchSchedule {
         for (JSONObject game : shown) {
             String date=MatchDesign.day(game)==null?"Termin do potwierdzenia":MatchDesign.day(game).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM",MatchDesign.PL));
             if(!ranking&&!last.equals(date)){
-                TextView day=Ui.text(a,date.toUpperCase(MatchDesign.PL),16,Blitz.GOLD,true);
-                day.setGravity(Gravity.CENTER);
-                content.addView(day,new LinearLayout.LayoutParams(-1,Ui.dp(a,32)));
+                new Broadcast(a).title(content,date);
                 last=date;
             }
             int rank = Reliability.rank(game, upcoming);
@@ -184,7 +184,7 @@ final class MatchSchedule {
                 last = date;
             }
             LinearLayout box = Ui.column(a);
-            box.setBackground(Ui.outline(0xA304101A, 0xffb69345, a));
+            box.setBackground(Ui.outline(Ui.PANEL, 0xff363861, a));
             box.setClipToOutline(true);
             int pad = Ui.dp(a, 1);
             box.setPadding(pad, pad, pad, pad);
@@ -231,7 +231,7 @@ final class MatchSchedule {
         double p = RosterOdds.probability(game);
         LinearLayout box=Ui.column(a);
         boolean list = compact(a);
-        box.setBackground(Ui.outline(list?0xF309192A:0xA304101A,r.featured?Blitz.GOLD:list?0xFF2A435F:0xffb69345,a));
+        box.setBackground(Ui.outline(Ui.PANEL,r.featured?Blitz.GOLD:0xff33385c,a));
         box.setClipToOutline(true);
         int pad=Ui.dp(a,1);
         box.setPadding(pad,pad,pad,pad);

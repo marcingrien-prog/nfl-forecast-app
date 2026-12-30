@@ -161,7 +161,7 @@ final class MatchDesign {
         bar.removeAllViews();
         int padding = Ui.dp(activity, 4);
         bar.setPadding(padding, padding, padding, padding);
-        bar.setBackgroundColor(0xBC030D17);
+        bar.setBackgroundColor(0xff080c23);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
             boolean active = i == selected;

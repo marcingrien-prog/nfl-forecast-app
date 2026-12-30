@@ -10,14 +10,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class Ui {
-    static final int BG = 0xFF030D17;
-    static final int SURFACE = Color.rgb(18, 39, 62);
-    static final int PANEL = 0xC210243A;
-    static final int SURFACE_ALT = Color.rgb(26, 51, 76);
+    static final int BG = 0xFF04071A;
+    static final int SURFACE = 0xff111633;
+    static final int PANEL = 0xff0d122c;
+    static final int SURFACE_ALT = 0xff1a2146;
     static final int WHITE = Color.rgb(246, 249, 253);
-    static final int MUTED = Color.rgb(162, 183, 204);
-    static final int MINT = 0xFFFFD260;
-    static final int CYAN = Color.rgb(70, 202, 241);
+    static final int MUTED = 0xffb3bcda;
+    static final int MINT = 0xffffd01b;
+    static final int CYAN = 0xffd0b4ff;
 
     private Ui() { }
 
@@ -68,7 +68,7 @@ final class Ui {
 
     static void divider(LinearLayout parent, Context context) {
         View line = new View(context);
-        line.setBackgroundColor(Color.rgb(45, 70, 94));
+        line.setBackgroundColor(0xff252c50);
         parent.addView(line, new LinearLayout.LayoutParams(-1, dp(context, 1)));
     }
 }

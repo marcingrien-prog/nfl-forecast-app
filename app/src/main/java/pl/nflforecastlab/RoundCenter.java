@@ -33,6 +33,7 @@ final class RoundCenter {
     private TextView button(String title,boolean active, Runnable action) {
         TextView v=Ui.text(a,title,16,active ? Blitz.GOLD : Ui.WHITE,true);
         v.setGravity(Gravity.CENTER);
+        v.getPaint().setTextSkewX(-.12f);
         v.setSelected(active);
         v.setFocusable(true);
         v.setMinHeight(Ui.dp(a,48));
@@ -62,30 +63,22 @@ final class RoundCenter {
         }
         JSONObject g=info.spotlight.game;
         String away=g.optString("away_team"),home=g.optString("home_team");
-        LinearLayout hero=Ui.column(a);
-        hero.setBackground(Ui.outline(0xea061622,Blitz.GOLD,a));
-        hero.setPadding(Ui.dp(a,2),Ui.dp(a,8),Ui.dp(a,2),Ui.dp(a,4));
-        hero.addView(Blitz.title(a,"Mecz tygodnia",22,Blitz.GOLD));
-        Blitz.center(a,hero,MatchDesign.dateLine(g),Ui.WHITE);
-        Ui.gap(hero,a,6);
-        LinearLayout pitch=Blitz.helmets(a,away,home,null,false);
-        MatchStage.prepare(a,pitch,g,false);
-        hero.addView(pitch);
-        LinearLayout chances=Ui.row(a);
+        Broadcast ui=new Broadcast(a);
         double p=info.spotlight.home;
-        for(double chance:new double[]{1-p,p})
-            chances.addView(Blitz.title(a,Blitz.pct(chance),23,Ui.WHITE),cell(38));
-        hero.addView(chances);
-        TextView reason=Ui.text(a,"Najmniejsza różnica szans w kolejce",15,Ui.MUTED,false);
-        reason.setGravity(Gravity.CENTER);
-        hero.addView(reason);
-        TextView read=button("Zobacz analizę  ›",false,()->open.open(g,0,0));
-        read.setTextColor(Blitz.GOLD);
-        hero.addView(read,new LinearLayout.LayoutParams(-1,Ui.dp(a,48)));
-        hero.setFocusable(true);
-        hero.setOnClickListener(v -> open.open(g,0,0));
-        box.addView(hero);
-        Blitz.section(a,box,"Radar","niespodzianek");
+        Broadcast.Stage f=ui.new Stage(1).matchup(away,home);
+        f.text("MECZ TYGODNIA",24,Blitz.GOLD,.04,0,.92,.13);
+        f.text(MatchDesign.dateLine(g),16,Ui.WHITE,.06,.12,.88,.093);
+        f.text("VS",32,Blitz.GOLD,.39,.39,.22,.21).setBackground(ui.slash(0xdf04071a));
+        f.text(ui.team(away),28,Broadcast.ICE,0,.688,.49,.149);
+        f.text(ui.team(home),28,Broadcast.PEACH,.51,.688,.49,.149);
+        f.text(Blitz.pct(1-p),26,Ui.WHITE,0,.825,.49,.13);
+        f.text(Blitz.pct(p),26,Blitz.GOLD,.51,.825,.49,.13);
+        f.at(ui.share(p),.03,.96,.94,.03);
+        f.setOnClickListener(v->open.open(g,0,0));
+        box.addView(f,new LinearLayout.LayoutParams(-1,ui.dp(235)));
+        ui.line(box,"Najmniejsza różnica szans w kolejce",16,Ui.MUTED,32);
+        ui.cta(box,"Zobacz analizę",()->open.open(g,0,0));
+        ui.title(box,"Radar niespodzianek");
         if(info.radar.isEmpty()) {
             box.addView(Ui.text(a,"Brak rozbieżnych wskazań i meczów z szansami faworyta do 55%.",15,Ui.MUTED,false));
             return;
@@ -94,7 +87,7 @@ final class RoundCenter {
             JSONObject match=entry.game;
             String left=match.optString("away_team"),right=match.optString("home_team");
             LinearLayout item=Ui.row(a);
-            item.setBackground(Ui.background(0xe9102439,10,a));
+            item.setBackground(Ui.background(Ui.PANEL,4,a));
             int pad=Ui.dp(a,7);
             item.setPadding(pad,pad,pad,pad);
             int size=Ui.dp(a,44);
@@ -128,13 +121,12 @@ final class RoundCenter {
         }
         int unlocked=pool.completed();
         int current=Math.min(stage,unlocked);
-        LinearLayout header=Ui.row(a);
-        TextView title=Blitz.title(a,"Droga do Super Bowl",18,Ui.WHITE);
-        title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        header.addView(Blitz.fit(title,10,19,0),new LinearLayout.LayoutParams(0,Ui.dp(a,34),1));
-        header.addView(Ui.text(a,pool.picks.size()+" / 13  ",16,Blitz.GOLD,true));
-        box.addView(header);
-        Blitz.center(a,box,"Symulacja  ·  "+season+"  ·  "+pool.count+" meczów sezonu",Ui.CYAN);
+        Broadcast ui=new Broadcast(a);
+        Broadcast.Stage header=ui.new Stage(8);
+        header.text("DROGA DO SUPER BOWL",20,Ui.WHITE,.005,.02,.65,.49);
+        header.text(pool.picks.size()+" / 13",21,Blitz.GOLD,.735,.02,.254,.49);
+        header.text("Symulacja  ·  "+season+"  ·  "+pool.count+" meczów sezonu",15,Broadcast.ICE,.01,.49,.69,.45);
+        box.addView(header,new LinearLayout.LayoutParams(-1,ui.dp(56)));
         LinearLayout steps=Ui.row(a);
         for(int i=0;i<4;i++) {
             int target=i;
@@ -165,13 +157,10 @@ final class RoundCenter {
                 pairing(field,key,pool,pair);
                 if(!pair.winner.isEmpty()) {
                     Ui.gap(box,a,14);
-                    LinearLayout big=Ui.column(a);
-                    big.setBackground(Arena.rivalry(a,pair.winner,pair.winner));
-                    big.addView(Blitz.helmet(a,pair.winner,true,170),new LinearLayout.LayoutParams(-1,Ui.dp(a,144)));
-                    big.addView(Blitz.title(a,MatchDesign.teamName(pair.winner),24,Ui.WHITE));
-                    Blitz.center(a,big,"Twój mistrz Super Bowl",Blitz.GOLD);
-                    Ui.gap(big,a,12);
-                    box.addView(big);
+                    Broadcast.Stage big=ui.new Stage(2).matchup(null,pair.winner);
+                    big.text("Twój mistrz Super Bowl",18,Blitz.GOLD,0,.22,.58,.21);
+                    big.text(ui.team(pair.winner),33,Ui.WHITE,0,.426,.58,.33);
+                    box.addView(big,new LinearLayout.LayoutParams(-1,ui.dp(174)));
                 }
             }
         }
@@ -198,7 +187,7 @@ final class RoundCenter {
         for(String code:new String[]{pair.a,pair.b}) {
             boolean left=code.equals(pair.a), won=code.equals(pair.winner);
             LinearLayout tile=Ui.row(a);
-            tile.setBackground(won ? Ui.outline(0xff443318,Blitz.GOLD,a) : Ui.background(0xed132a41,18,a));
+            tile.setBackground(won ? Ui.background(0xff42351d,6,a) : Ui.background(Ui.PANEL,6,a));
             String label="#"+pool.rank(code)+"  "+code+(won?"  ✓":"");
             TextView name=Blitz.title(a,label,16,won?Blitz.GOLD:Ui.WHITE);
             int w=Ui.dp(a,56);

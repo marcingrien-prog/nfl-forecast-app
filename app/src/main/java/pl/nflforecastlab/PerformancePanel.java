@@ -1,6 +1,8 @@
 package pl.nflforecastlab;
 
+import android.app.Activity;
 import android.app.AlertDialog;
+import android.view.View;
 import android.content.Context;
 import android.graphics.Color;
 import android.view.Gravity;
@@ -23,11 +25,13 @@ final class PerformancePanel {
     private int source = -1;
     private int limit = PAGE_SIZE;
 
-    void render(Context ctx, LinearLayout content, JSONObject report, Runnable redraw) {
-        content.addView(Ui.text(ctx, "Skuteczność prognoz", 28, Ui.WHITE, true));
-        Ui.gap(content, ctx, 8);
-        if (report == null) {
-            content.addView(Ui.text(ctx, "Raport pojawi się po synchronizacji.", 15, Ui.MUTED, false));
+    void render(Activity ctx,LinearLayout content,JSONObject report,LinearLayout header,Runnable redraw){
+        Broadcast ui=new Broadcast(ctx);
+        LeaguePanels panels=new LeaguePanels(ctx,content);
+        if(report==null){
+            panels.cover(6,"TRAFNOŚĆ","—","Brak raportu",165);
+            content.addView(header);
+            ui.note(content,"Raport pojawi się po synchronizacji.",Ui.MUTED);
             return;
         }
         java.util.Map<String,?> log = ctx.getSharedPreferences("private_predictions_v1", Context.MODE_PRIVATE).getAll();
@@ -39,35 +43,33 @@ final class PerformancePanel {
             source = settled(last) ? 0 : settled(first) ? 1 : 2;
             season = null;
         }
+        LinearLayout filters=Ui.column(ctx);
+        String[] labels={"Ostatni typ","Pierwszy typ","Baza"};
         if (first != null || last != null) {
             LinearLayout menu=Ui.row(ctx);
-            menu.setBackground(Ui.background(Ui.PANEL,14,ctx));
-            String[] labels={"Ostatni typ","Pierwszy typ","Baza"};
+            menu.setBackgroundColor(Ui.PANEL);
             for (int i=0;i<3;i++) {
                 if(optionsData[i]==null)continue;
                 final int choice=i;
-                TextView button=action(ctx,labels[i]);
+                TextView button=ui.font(labels[i],17,Ui.WHITE);
                 button.setGravity(Gravity.CENTER);
                 button.setSelected(source==i);
-                button.setTextColor(source==i ? Ui.BG : Ui.WHITE);
-                if (source==i) button.setBackground(Ui.background(Ui.MINT,14,ctx));
+                button.setTextColor(source==i ? Ui.MINT : Ui.WHITE);
+                if (source==i) button.setBackground(Arena.underline(ctx));
                 button.setOnClickListener(v -> {
                     source=choice;
                     season=null;
                     limit=PAGE_SIZE;
                     redraw.run();
                 });
-                menu.addView(button,new LinearLayout.LayoutParams(0,-2,i==2?.7f:1f));
+                menu.addView(button,new LinearLayout.LayoutParams(0,ui.dp(48),i==2?.7f:1f));
             }
-            content.addView(menu);
-            Ui.gap(content,ctx,8);
+            filters.addView(menu);
         }
         report = optionsData[source];
         String hint = source==2 ? "Model bazowy bez SPLOT i korekt. W play-offach zapisujemy każdy mecz osobno."
                 : (source==0 ? "Ostatni" : "Pierwszy") + " zapis na tym telefonie przed meczem. Zależy od czasu odświeżenia i wczytanych głosów.";
         if(first==null && last==null)hint+=" Typy telefonu pojawią się po zapisaniu prognoz przed meczem i powiązaniu ich z raportem.";
-        content.addView(Ui.text(ctx,hint,13,Ui.MUTED,false));
-        Ui.gap(content,ctx,12);
         JSONObject seasons = report.optJSONObject("seasons");
         JSONObject summary = report.optJSONObject("summary");
         JSONArray games = report.optJSONArray("games");
@@ -89,33 +91,40 @@ final class PerformancePanel {
                         limit = PAGE_SIZE;
                         redraw.run();
                     }).show());
-            content.addView(select);
+            select.setGravity(Gravity.CENTER);
+            filters.addView(select);
         }
         JSONObject selected = season.isEmpty() ? summary : seasons.optJSONObject(season);
         if (selected == null) return;
-        LinearLayout card = card(ctx);
-        int hits = selected.optInt("hit");
-        int misses = selected.optInt("miss");
-        int completed = selected.optInt("completed");
-        double accuracy = selected.optDouble("accuracy");
-        if (Double.isFinite(accuracy)) {
-            card.addView(Ui.text(ctx, String.format(PL, "%.1f%% trafności", 100 * accuracy), 25, Ui.MINT, true));
-            Ui.gap(card, ctx, 4);
-            card.addView(Ui.text(ctx, hits + " z " + (hits + misses) + " trafionych typów", 15, Ui.WHITE, false));
-        } else {
-            card.addView(Ui.text(ctx, "Czekamy na rozliczenie typów", 17, Ui.WHITE, true));
-        }
-        Ui.gap(card, ctx, 12);
-        int withoutPick = selected.optInt("tie") + selected.optInt("no_pick");
-        String sample = "Zakończone  " + completed + "    •    Oczekują  " + selected.optInt("pending");
-        if (withoutPick > 0) sample += "    •    Bez oceny  " + withoutPick;
-        card.addView(Ui.text(ctx, sample, 13, Ui.MUTED, false));
+        int hits=selected.optInt("hit"),misses=selected.optInt("miss"),pending=selected.optInt("pending");
+        int completed=selected.optInt("completed"),counted=hits+misses;
+        int withoutPick=selected.optInt("tie")+selected.optInt("no_pick");
+        double accuracy=selected.optDouble("accuracy");
+        String rate=counted>0&&Double.isFinite(accuracy)?String.format(PL,"%.1f%%",100*accuracy):"—";
+        String year=season.isEmpty()?"Wszystkie sezony":"Sezon "+season;
+        panels.cover(6,"TRAFNOŚĆ",rate,labels[source]+"   /   "+year,166);
+        if(counted>0){
+            View bar=new View(ctx);
+            bar.setBackground(Arena.bar(hits/(double)counted,false,HIT,MISS));
+            content.addView(bar,new LinearLayout.LayoutParams(-1,ui.dp(7)));
+        }else ui.note(content,"Czekamy na rozliczenie typów",Ui.MUTED);
+        panels.stats(new String[]{"TRAFIONE","BŁĘDNE","OCZEKUJĄ"},
+                new String[]{""+hits,""+misses,""+pending},new int[]{HIT,MISS,Broadcast.ICE});
+        content.addView(filters);
+        String sample="Zakończone  "+completed+"    /    Ocenione  "+counted;
+        if(withoutPick>0)sample+="    /    Bez oceny  "+withoutPick;
+        ui.line(content,sample,16,Ui.WHITE,34);
+        LinearLayout card=Ui.column(ctx);
         if (source!=2 && selected.optInt("strong")>0) {
             Ui.gap(card,ctx,8);
             int strong=selected.optInt("strong");
             card.addView(Ui.text(ctx,"Szanse od 65%   ·   "+(strong-selected.optInt("strong_miss"))+" z "+strong+" trafień",14,Ui.WHITE,true));
         }
-        content.addView(card);
+        if(card.getChildCount()>0)content.addView(card);
+        content.addView(header);
+        LinearLayout detail=Ui.column(ctx);
+        ui.note(detail,hint,Ui.MUTED);
+        fold(ctx,content,"Jak liczymy trafność?",detail);
         if (completed > 0) {
             LinearLayout extra=Ui.column(ctx);
             Ui.gap(extra, ctx, 6);
@@ -160,7 +169,7 @@ final class PerformancePanel {
             addComponentSummary(ctx, extra, selected.optJSONObject("component_comparison"));
             if(extra.getChildCount()>1) fold(ctx,content,"Błędy i porównanie modeli",extra);
         }
-        Ui.gap(content, ctx, 18);
+        Ui.gap(content,ctx,5);
         String checked = report.optString("checked_utc", "");
         if (!checked.isEmpty()) content.addView(Ui.text(ctx, "Raport z " + MainActivity.snapshotDate(checked) + (report.optBoolean("supplemented") ? "  ·  uzupełniony o wyniki" : ""),
                 12, Ui.MUTED, false));
@@ -169,8 +178,7 @@ final class PerformancePanel {
             content.addView(Ui.text(ctx, "Archiwum zapełni się po zapisaniu kolejnej prognozy przed meczem.", 15, Ui.MUTED, false));
             return;
         }
-        content.addView(Ui.text(ctx, "Rozliczenie spotkań", 20, Ui.WHITE, true));
-        Ui.gap(content, ctx, 10);
+        ui.title(content,"Rozliczenie spotkań");
         int shown = 0;
         // Settled games come first. Preserve the feed's newest-first order within each group.
         for (boolean settled : new boolean[]{true, false}) {
@@ -197,12 +205,16 @@ final class PerformancePanel {
         return report != null && report.optJSONObject("summary").optInt("completed")>0;
     }
 
-    private LinearLayout gameCard(Context ctx, JSONObject game) {
+    private LinearLayout gameCard(Activity ctx, JSONObject game) {
         LinearLayout card = card(ctx);
         LinearLayout heading = Ui.row(ctx);
         boolean settled=game.has("home_score") && game.has("away_score");
         String title = game.optString("away_team") + (settled ? "  "+game.optInt("away_score")+" – "+game.optInt("home_score")+"  " : " – ") + game.optString("home_team");
-        heading.addView(Ui.text(ctx, title, 17, Ui.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Broadcast ui=new Broadcast(ctx);
+        int size=ui.dp(35);
+        heading.addView(Arena.helmet(ctx,game.optString("away_team"),true,35),size,size);
+        heading.addView(ui.font(title,19,Ui.WHITE),new LinearLayout.LayoutParams(0,size,1));
+        heading.addView(Arena.helmet(ctx,game.optString("home_team"),false,35),size,size);
         String status = game.optString("status");
         String label;
         int color = Ui.MUTED;
@@ -216,7 +228,7 @@ final class PerformancePanel {
         }
         TextView badge = Ui.text(ctx, label, 14, color, true);
         badge.setGravity(Gravity.END);
-        heading.addView(badge);
+        heading.addView(Blitz.fit(badge,10,15,0),new LinearLayout.LayoutParams(ui.dp(92),-2));
         card.addView(heading);
         Ui.gap(card, ctx, 7);
         double homeProb = game.optDouble("prob_home");
@@ -319,8 +331,8 @@ final class PerformancePanel {
 
     private static LinearLayout card(Context ctx) {
         LinearLayout card = Ui.column(ctx);
-        card.setBackground(Ui.background(Ui.PANEL, 16, ctx));
-        int inset = Ui.dp(ctx, 14);
+        card.setBackgroundColor(Ui.PANEL);
+        int inset = Ui.dp(ctx, 9);
         card.setPadding(inset, inset, inset, inset);
         return card;
     }
@@ -337,10 +349,14 @@ final class PerformancePanel {
         });
         parent.addView(button);
         parent.addView(extra);
+        Ui.divider(parent,ctx);
     }
 
     private static TextView action(Context ctx, String label) {
-        TextView view = Ui.text(ctx, label, 14, Ui.MINT, true);
+        TextView view=Ui.text(ctx,label,16,Ui.MINT,true);
+        view.getPaint().setTextSkewX(-.11f);
+        view.setBackgroundColor(Ui.PANEL);
+        view.setPadding(Ui.dp(ctx,9),0,Ui.dp(ctx,9),0);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setMinHeight(Ui.dp(ctx, 48));
         view.setFocusable(true);

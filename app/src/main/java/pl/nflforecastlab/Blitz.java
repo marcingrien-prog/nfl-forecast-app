@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /** B2. Values always come from the game and the active forecast rules. */
 final class Blitz {
-    static final int GOLD=0xffffd260, DARK=0xff04101a, AQUA=0xff00bcb8, RED=0xffcd1641;
+    static final int GOLD=0xffffd01b, DARK=0xff04071a, AQUA=0xff00bcb8, RED=0xffcd1641;
     private static final Map<String,Typeface> fonts=new HashMap<>();
     static Typeface face(Context c,String name){
         if(!fonts.containsKey(name)){
@@ -23,7 +23,7 @@ final class Blitz {
     }
     static TextView title(Context c,String s,int size,int color){
         TextView t=Ui.text(c,s.toUpperCase(MatchDesign.PL),size,color,false);
-        t.setTypeface(face(c,"bungee"));
+        t.getPaint().setFakeBoldText(true);
         t.setIncludeFontPadding(false);
         t.getPaint().setTextSkewX(-.14f);
         t.setGravity(Gravity.CENTER);

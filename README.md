@@ -12,9 +12,17 @@ Po pierwszej udanej publikacji pobierz [podpisany APK](https://github.com/marcin
 
 Plik `SHA256SUMS.txt` przy wydaniu służy do sprawdzenia pobranego pliku. Workflow `Build Android APK` przygotowuje wyłącznie wersję testową z osobnym podpisem.
 
+## Wersja 0.12.0
+
+- Każdy z 32 klubów ma dwie ilustracje zawodnika w kasku i koszulce drużyny. Goście stoją po lewej w jasnym stroju, gospodarze po prawej w klubowych barwach. Wizerunki są umowne i dostępne offline. Nie przedstawiają potwierdzonych składów ani wariantu stroju wybranego na dany dzień.
+- **Wyniki** pokazują ostatni mecz oraz listę wyników według dni. Wybierz spotkanie, aby przejrzeć akcje.
+- **Trafność** prezentuje skuteczność dla wybranego źródła i sezonu, rozliczone typy oraz liczbę oczekujących. Dotknij „Jak liczymy trafność?”, aby sprawdzić, skąd pochodzą dane.
+- **Info** pokazuje dostępność prognoz, aktualnych raportów obu ekip i pełnych głosowań SPLOT. Kreska oznacza, że w tej kategorii nie ma spotkań do policzenia. Terminarz, Strefa kolejki i play-offy używają tej samej typografii i kolorystyki.
+- Testy obejmują 64 różne warianty zawodników, historyczne skróty klubów i nawigację między wszystkimi zakładkami.
+
 ## Wersja 0.11.0
 
-- **Mecze** otwierają się na najbliższej prognozie. Przeciągnij w bok albo użyj strzałek. Numer kolejki i licznik otwierają terminarz z rankingiem, filtrami i wyborem kart lub listy. Strefa oraz drabinka play-off pozostają dostępne. Ilustracje przedstawiają umownych zawodników. Dane, nazwy i znaki drużyn są nakładane w aplikacji.
+- **Mecze** otwierają się na najbliższej prognozie. Przeciągnij w bok albo użyj strzałek. Numer kolejki i licznik otwierają terminarz z rankingiem, filtrami i wyborem kart lub listy. Strefa oraz drabinka play-off pozostają dostępne.
 - **Analiza meczu** rozdziela szanse zwycięstwa, zaokrąglone średnie punktów i ostateczny typ. SPLOT może wskazać inny zespół niż procentowy faworyt. Mapa porównuje akcje ofensywy z akcjami dopuszczonymi przez obronę przeciwnika w tej samej sytuacji. Odsetki dotyczą udanych zagrań, także w ostatnich 20 jardach. Ilu rywali wyprzedzi drużyna po zwycięstwie lub porażce, pokazuje uproszczona symulacja rozstawienia z wyników sprzed kolejki.
 - **Detektor porażek** wyświetla osobno modelowe ryzyko przegranej i poziom alarmu. Każdy warunek to jeden punkt, a potwierdzone osłabienie według istniejącej reguły składu to dwa. Poziomy od 0, 1, 2 i 4 punktów są eksperymentalne. Nie zmieniają typów ani skuteczności. W wierszach można rozwinąć przesłanki. Brak danych nie jest potwierdzeniem pełnego składu. Zgodność par SPLOT liczymy tylko z dostępnych, zakończonych wcześniejszych kolejek, począwszy od 15. kolejki 2026.
 - **10 000 symulacji** losuje zwycięzcę według wyświetlanych szans, a następnie historyczny wynik z wygraną tej samej strony. Wagi zależą od odległości od prognozowanej sumy i różnicy punktów. Dogrywka pochodzi z wylosowanego spotkania. Remisy są pominięte. Warianty bez QB, dwóch graczy linii lub dwóch obrońców uwzględniają wyłącznie dodatkowy wpływ największej absencji po każdej stronie. Nie modyfikują zapisanego typu.

@@ -10,38 +10,15 @@ import java.util.*;
 import org.json.JSONObject;
 
 final class Arena {
-    static final int GOLD=0xffffd260;
+    static final int GOLD=0xffffd01b;
     static final Map<String,Bitmap> images=new HashMap<>();
     static Bitmap art(Context c,String key){
         if(!images.containsKey(key))images.put(key,Blitz.bitmap(c,key+".webp"));
         return images.get(key);
     }
-    // One cached portrait pitch anchored to the window, independent of scrolling content.
     static void backdrop(View root){
-        Bitmap field=art(root.getContext(),"nightfield");
-        if(field==null){root.setBackgroundColor(Ui.BG);return;}
-        root.setBackground(new Layer(){
-            final RectF target=new RectF();
-            Shader tint;
-            @Override protected void onBoundsChange(Rect bounds){
-                if(bounds.isEmpty())return;
-                float scale=Math.max(bounds.width()/(float)field.getWidth(),bounds.height()/(float)field.getHeight());
-                float w=scale*field.getWidth(),h=scale*field.getHeight();
-                float x=bounds.exactCenterX()-w/2,y=bounds.top+(bounds.height()-h)*.59f;
-                target.set(x,y,x+w,y+h);
-                // Dim floodlights and touchlines, keep the stands visible through the gaps.
-                tint=new LinearGradient(0,bounds.top,0,bounds.bottom,
-                        new int[]{0x53031122,0x74031122,0xb9031122,0xa2031122,0xc3031122,0xd1031122},
-                        new float[]{0f,.26f,.41f,.53f,.7f,1f},Shader.TileMode.CLAMP);
-            }
-            @Override public void draw(Canvas canvas){
-                if(target.isEmpty())return;
-                paint.setShader(null);
-                canvas.drawBitmap(field,null,target,paint);
-                paint.setShader(tint);
-                canvas.drawRect(getBounds(),paint);
-            }
-        });
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff111335,Ui.BG,0xff06091d}));
     }
     static final List<String> teams=Arrays.asList(("CIN CAR MIA GB JAX HOU CLE BUF BAL PIT IND TEN KC LV DEN LAC "+
         "NE NYJ DAL NYG PHI WAS CHI DET MIN ATL NO TB ARI LA SF SEA").split(" "));
@@ -83,14 +60,6 @@ final class Arena {
         GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffc41a,0xffffed83,0xffffc41a});
         g.setCornerRadius(Ui.dp(c,5));return g;
     }
-    static void banner(Activity a,LinearLayout content){
-        ImageView v=new ImageView(a);
-        v.setAdjustViewBounds(true);
-        v.setImageBitmap(art(a,"banner"));
-        v.setContentDescription("NFL Prognozy · GPT");
-        content.addView(v,new LinearLayout.LayoutParams(-1,-2));
-    }
-
     static abstract class Layer extends Drawable {
         final Paint paint=new Paint(3);
         public void setAlpha(int a){paint.setAlpha(a);}
