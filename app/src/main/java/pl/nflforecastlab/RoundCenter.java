@@ -65,14 +65,15 @@ final class RoundCenter {
         String away=g.optString("away_team"),home=g.optString("home_team");
         Broadcast ui=new Broadcast(a);
         double p=info.spotlight.home;
+        SevenPick pick=SevenPick.of(g);
         Broadcast.Stage f=ui.new Stage(1).matchup(away,home);
         f.text("MECZ TYGODNIA",24,Blitz.GOLD,.04,0,.92,.13);
         f.text(MatchDesign.dateLine(g),16,Ui.WHITE,.06,.12,.88,.093);
         f.text("VS",32,Blitz.GOLD,.39,.39,.22,.21).setBackground(ui.slash(0xdf04071a));
         f.text(ui.team(away),28,Broadcast.ICE,0,.688,.49,.149);
         f.text(ui.team(home),28,Broadcast.PEACH,.51,.688,.49,.149);
-        f.text(Blitz.pct(1-p),26,Ui.WHITE,0,.825,.49,.13);
-        f.text(Blitz.pct(p),26,Blitz.GOLD,.51,.825,.49,.13);
+        f.text(Blitz.pct(1-p),26,away.equals(pick.winner)?Blitz.GOLD:Ui.WHITE,0,.825,.49,.13);
+        f.text(Blitz.pct(p),26,home.equals(pick.winner)?Blitz.GOLD:Ui.WHITE,.51,.825,.49,.13);
         f.at(ui.share(p),.03,.96,.94,.03);
         f.setOnClickListener(v->open.open(g,0,0));
         box.addView(f,new LinearLayout.LayoutParams(-1,ui.dp(235)));

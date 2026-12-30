@@ -57,8 +57,8 @@ final class StudioScreens {
         score.setBackground(ui.slash(0xcc070c22));
         f.text(ui.team(away),28,ICE,0,.70,.49,.136);
         f.text(ui.team(home),28,PEACH,.51,.70,.49,.136);
-        f.text(Blitz.pct(1-m.p),26,WHITE,0,.823,.49,.12);
-        f.text(Blitz.pct(m.p),26,GOLD,.51,.823,.49,.12);
+        f.text(Blitz.pct(1-m.p),26,away.equals(m.pick.winner)?GOLD:WHITE,0,.823,.49,.12);
+        f.text(Blitz.pct(m.p),26,home.equals(m.pick.winner)?GOLD:WHITE,.51,.823,.49,.12);
         f.at(ui.share(m.p),.029,.956,.942,.03);
         add(b,f,Math.min(290,Math.max(229,(int)(Blitz.width(a)*.69))));
     }

@@ -203,9 +203,9 @@ final class Broadcast {
                     new float[]{0,.34f,.65f,1});
             if(visitor==null&&host==null)return;
             boolean solo=type==2||type==3;
-            float top=type==0?.22f*h:solo?.035f*h:.18f*h;
-            float span=type==0?Math.min(.51f*w,.35f*h):solo?Math.min(.48f*w,.8f*h):Math.min(.44f*w,.58f*h);
-            float inset=type==0?.014f*w:solo?0:span*.15f;
+            float top=type==0?.231f*h:solo?.035f*h:.18f*h;
+            float span=type==0?Math.min(.567f*w,.303f*h):solo?Math.min(.48f*w,.8f*h):Math.min(.44f*w,.58f*h);
+            float inset=type==0?span*.13f:solo?0:span*.15f;
             float bottom=top+span*4/3;
             roadBox.set(-inset,top,span-inset,bottom);
             homeBox.set(w-span+inset,top,w+inset,bottom);
@@ -277,8 +277,8 @@ final class Broadcast {
         frame.text(Blitz.city(away).toUpperCase(MatchDesign.PL),16,ICE,.012,.609,.45,.054);
         frame.text(Blitz.city(home).toUpperCase(MatchDesign.PL),16,PEACH,.538,.609,.45,.054);
         frame.text("VS",19,GOLD,.433,.607,.134,.054);
-        frame.text(Blitz.pct(1-p),52,WHITE,0,.664,.484,.095);
-        frame.text(Blitz.pct(p),52,GOLD,.516,.664,.484,.095);
+        frame.text(Blitz.pct(1-p),52,away.equals(pick.winner)?GOLD:WHITE,0,.664,.484,.095);
+        frame.text(Blitz.pct(p),52,home.equals(pick.winner)?GOLD:WHITE,.516,.664,.484,.095);
         frame.at(share(p),.036,.763,.928,.015);
         String choice=pick.voted&&!pick.switched?"SPLOT   "+pick.awayVotes+" – "+pick.homeVotes:pick.switched?"Typ po korekcie":"Typ modelu";
         frame.text(pick.winner.isEmpty()?"Bez faworyta":choice+"   •   "+team(pick.winner)+"  ✓",20,WHITE,.03,.785,.94,.055);
