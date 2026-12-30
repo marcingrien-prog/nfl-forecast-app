@@ -41,13 +41,13 @@ final class MatchSchedule {
     void render(Activity a, LinearLayout content, JSONObject forecast, List<JSONObject> upcoming,
                 List<JSONObject> waiting, OpenGame openGame, Runnable redraw, LinearLayout header, Runnable center) {
         String playoff = MainActivity.playoffLabel(upcoming.get(0).optString("game_type"));
-        String title = playoff.isEmpty() ? forecast.optInt("week") + ". kolejka" : playoff;
+        String title = playoff.isEmpty() ? upcoming.get(0).optInt("week",forecast.optInt("week")) + ". kolejka" : playoff;
         LinearLayout modes = Ui.row(a);
         modes.setBackgroundColor(Ui.PANEL);
 
         for (boolean value : new boolean[]{false, true}) {
             boolean active = ranking == value;
-            TextView control = Ui.text(a, value ? "Ranking" : "Terminarz", 15,
+            TextView control = Ui.text(a, value ? "Ranking" : "Karty", 15,
                     active ? Blitz.GOLD : Ui.WHITE, active);
             control.getPaint().setTextSkewX(-.12f);
             control.setGravity(Gravity.CENTER);
@@ -158,19 +158,6 @@ final class MatchSchedule {
             content.addView(Ui.text(a, "Pozostałe mecze · czekamy na prognozy", 15, Ui.MINT, true));
             waitingCards(a, content, waiting);
         }
-    }
-
-    void renderCalendar(Activity a, LinearLayout content, List<JSONObject> games, LinearLayout header) {
-        JSONObject first = games.get(0);
-        String playoff = MainActivity.playoffLabel(first.optString("game_type"));
-        String title = playoff.isEmpty() ? first.optInt("week") + ". kolejka" : playoff;
-        LinearLayout overview = Ui.row(a);
-        overview.addView(Blitz.fit(Blitz.title(a, title, 20, Ui.WHITE), 11, 21, 0),
-                new LinearLayout.LayoutParams(0, Ui.dp(a, 38), 1));
-        overview.addView(Ui.text(a, first.optInt("season") + "   ·   " + games.size() + (games.size() == 1 ? " mecz" : games.size() >= 2 && games.size() <= 4 ? " mecze" : " meczów") + "  ", 15, Blitz.GOLD, true));
-        content.addView(overview);
-        content.addView(header);
-        waitingCards(a, content, games);
     }
 
     private void waitingCards(Activity a, LinearLayout content, List<JSONObject> games) {

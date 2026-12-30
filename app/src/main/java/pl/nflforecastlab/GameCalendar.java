@@ -146,6 +146,9 @@ final class GameCalendar {
     static final class Round {
         final List<JSONObject> ready = new ArrayList<>();
         final List<JSONObject> waiting = new ArrayList<>();
+        // Unforecast fixtures across all rounds. Keep the existing single-round lists
+        // for history, alerts, coverage and prediction calculations.
+        final List<JSONObject> scheduled = new ArrayList<>();
         Instant nextChange;
     }
 
@@ -182,7 +185,7 @@ final class GameCalendar {
         Comparator<JSONObject> order = Comparator.comparing(GameCalendar::expiry)
                 .thenComparing(game -> game.optString("game_id"));
         round.ready.sort(order);
-        List<JSONObject> candidates = new ArrayList<>();
+        List<JSONObject> candidates = round.scheduled;
         for (int i = 0; i < fixtures.length(); i++) {
             JSONObject game = fixtures.optJSONObject(i);
             if (game != null && named(game) && upcoming(game, now)

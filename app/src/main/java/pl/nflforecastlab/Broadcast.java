@@ -255,13 +255,11 @@ final class Broadcast {
     void home(LinearLayout b,JSONObject g,int index,int count,IntConsumer flip,Runnable calendar,Runnable center,Runnable detail,String note,boolean local){
         String away=g.optString("away_team"),home=g.optString("home_team");
         Stage frame=new Stage(0).matchup(away,home);
-        if(local){
+        if(local&&detail!=null){
             JSONObject weather=StudioContext.weather(new StudioModel(g,StudioData.read(a),true),java.time.Instant.now());
             if(weather!=null)frame.precipitation(weather.optInt("code"));
         }
-        frame.flip=flip;
-        double p=RosterOdds.probability(g);
-        SevenPick pick=SevenPick.of(g);
+        if(count>1)frame.flip=flip;
         String round=MainActivity.playoffLabel(g.optString("game_type"));
         if(round.isEmpty())round=g.optInt("week")+". KOLEJKA";
         frame.text("NFL  PROGNOZY",20,WHITE,.009,.005,.32,.068);
@@ -277,15 +275,28 @@ final class Broadcast {
         frame.text(Blitz.city(away).toUpperCase(MatchDesign.PL),16,ICE,.012,.609,.45,.054);
         frame.text(Blitz.city(home).toUpperCase(MatchDesign.PL),16,PEACH,.538,.609,.45,.054);
         frame.text("VS",19,GOLD,.433,.607,.134,.054);
-        frame.text(Blitz.pct(1-p),52,away.equals(pick.winner)?GOLD:WHITE,0,.664,.484,.095);
-        frame.text(Blitz.pct(p),52,home.equals(pick.winner)?GOLD:WHITE,.516,.664,.484,.095);
-        frame.at(share(p),.036,.763,.928,.015);
-        String choice=pick.voted&&!pick.switched?"SPLOT   "+pick.awayVotes+" – "+pick.homeVotes:pick.switched?"Typ po korekcie":"Typ modelu";
-        frame.text(pick.winner.isEmpty()?"Bez faworyta":choice+"   •   "+team(pick.winner)+"  ✓",20,WHITE,.03,.785,.94,.055);
-        frame.at(button("ANALIZA MECZU",detail),.034,.848,.932,.079);
-        action(frame.text("‹",32,WHITE,.04,.925,.22,.075),"Poprzedni mecz",()->flip.accept(-1));
-        action(frame.text(String.format(Locale.ROOT,"%02d  /  %02d",index+1,count)+note,15,SOFT,.25,.925,.5,.075),"Wszystkie mecze",calendar);
-        action(frame.text("›",32,WHITE,.74,.925,.22,.075),"Następny mecz",()->flip.accept(1));
+        if(detail==null){
+            frame.text("CZEKAMY NA PROGNOZĘ",29,GOLD,.03,.678,.94,.085);
+            String stadium=g.optString("stadium","");
+            frame.text(stadium.isEmpty()?"Termin według terminarza":stadium,19,SOFT,.03,.776,.94,.058);
+            frame.at(button("WRÓĆ DO TERMINARZA",calendar),.034,.848,.932,.079);
+        }else{
+            double p=RosterOdds.probability(g);
+            SevenPick pick=SevenPick.of(g);
+            frame.text(Blitz.pct(1-p),52,away.equals(pick.winner)?GOLD:WHITE,0,.664,.484,.095);
+            frame.text(Blitz.pct(p),52,home.equals(pick.winner)?GOLD:WHITE,.516,.664,.484,.095);
+            frame.at(share(p),.036,.763,.928,.015);
+            String choice=pick.voted&&!pick.switched?"SPLOT   "+pick.awayVotes+" – "+pick.homeVotes:pick.switched?"Typ po korekcie":"Typ modelu";
+            frame.text(pick.winner.isEmpty()?"Bez faworyta":choice+"   •   "+team(pick.winner)+"  ✓",20,WHITE,.03,.785,.94,.055);
+            frame.at(button("ANALIZA MECZU",detail),.034,.848,.932,.079);
+        }
+        if(count>1){
+            action(frame.text("‹",32,WHITE,.04,.925,.22,.075),"Poprzedni mecz",()->flip.accept(-1));
+            action(frame.text(String.format(Locale.ROOT,"%02d  /  %02d",index+1,count)+note,15,SOFT,.25,.925,.5,.075),"Wszystkie mecze",calendar);
+            action(frame.text("›",32,WHITE,.74,.925,.22,.075),"Następny mecz",()->flip.accept(1));
+        }else if(detail!=null){
+            action(frame.text("‹   Wróć do terminarza"+note,17,SOFT,.1,.925,.8,.075),"Wszystkie mecze",calendar);
+        }
         b.addView(frame,new LinearLayout.LayoutParams(-1,dp(530),1));
     }
 }

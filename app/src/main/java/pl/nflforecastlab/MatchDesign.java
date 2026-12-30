@@ -27,9 +27,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONObject;
 import java.io.IOException;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
@@ -40,7 +38,6 @@ import java.util.function.IntConsumer;
 
 final class MatchDesign {
     static final Locale PL = Locale.forLanguageTag("pl-PL");
-    private static final ZoneId WARSAW = ZoneId.of("Europe/Warsaw");
     private static final String[] TABS = {"Mecze", "Wyniki", "Skuteczność", "Informacje"};
     private static final Map<String, String> LABELS = new HashMap<>();
     private static final Map<String, Integer> COLORS = new HashMap<>();
@@ -79,21 +76,11 @@ final class MatchDesign {
     }
 
     static ZonedDateTime kickoff(JSONObject game) {
-        try {
-            return Instant.parse(game.optString("kickoff_utc")).atZone(WARSAW);
-        } catch (Exception ignored) {
-            return null;
-        }
+        return KickoffAgenda.start(game);
     }
 
     static LocalDate day(JSONObject game) {
-        ZonedDateTime kickoff = kickoff(game);
-        if (kickoff != null) return kickoff.toLocalDate();
-        try {
-            return LocalDate.parse(game.optString("gameday"));
-        } catch (Exception ignored) {
-            return null;
-        }
+        return KickoffAgenda.date(game);
     }
 
     static String time(JSONObject game) {

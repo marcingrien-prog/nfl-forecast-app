@@ -99,10 +99,11 @@ public class MainActivity extends Activity {
     private JSONArray recentGames = new JSONArray();
     private JSONArray fixtures = new JSONArray();
     private Instant nextChange;
-    private String calendarStatus;
     private int selectedTab = 0;
     private int centerPage;
-    private boolean scheduleOpen;
+    private boolean cardsOpen;
+    private String weekKey="",dayKey="";
+    private int boardScroll;
     private String featuredId="";
     private String playoffField = "";
     private Object backAction;
@@ -228,21 +229,29 @@ public class MainActivity extends Activity {
         if (state != null) {
             selectedTab = state.getInt(SELECT_TAB, 0);
             centerPage = state.getInt("center",0);
-            scheduleOpen=state.getBoolean("schedule");
+            cardsOpen=state.getBoolean("cards");
+            weekKey=state.getString("weekKey","");
+            dayKey=state.getString("dayKey","");
+            boardScroll=state.getInt("boardScroll",0);
             featuredId=state.getString("featured","");
             ArrayList<String> topics = state.getStringArrayList("topics");
             if (topics != null) expandedTopics.addAll(topics);
         }
-        if(state==null&&getIntent().hasExtra("show_game"))featuredId=getIntent().getStringExtra("show_game");
+        if(state==null&&getIntent().getStringExtra("show_game")!=null)
+            featuredId=getIntent().getStringExtra("show_game");
         buildShell();
         render();
+        if(state!=null&&onBoard())restoreBoardScroll();
         refreshOnline();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt(SELECT_TAB, selectedTab);
         out.putInt("center",centerPage);
-        out.putBoolean("schedule",scheduleOpen);
+        out.putBoolean("cards",cardsOpen);
+        out.putString("weekKey",weekKey);
+        out.putString("dayKey",dayKey);
+        out.putInt("boardScroll",onBoard()?scroll.getScrollY():boardScroll);
         out.putString("featured",featuredId);
         out.putStringArrayList("topics", new ArrayList<>(expandedTopics));
         super.onSaveInstanceState(out);
@@ -281,21 +290,23 @@ public class MainActivity extends Activity {
     }
 
     private void showCenter(int page) {
+        if(onBoard())boardScroll=scroll.getScrollY();
         boolean top=page!=centerPage;
         centerPage=page;
         render();
-        if(top)scroll.scrollTo(0,0);
+        if(onBoard())restoreBoardScroll();
+        else if(top)scroll.scrollTo(0,0);
     }
 
     @Override public void onBackPressed() {
         if (centerPage>0) showCenter(centerPage>1 ? 1 : 0);
-        else if(selectedTab==0&&scheduleOpen)showSchedule(false);
+        else if(selectedTab==0&&!onBoard())returnToBoard();
         else super.onBackPressed();
     }
 
     private void syncBackAction() {
         if (android.os.Build.VERSION.SDK_INT<33) return;
-        boolean intercept=selectedTab==0&&(centerPage>0||scheduleOpen);
+        boolean intercept=selectedTab==0&&!onBoard();
         if (intercept && backAction==null) {
             android.window.OnBackInvokedCallback callback=this::onBackPressed;
             backAction=callback;
@@ -308,69 +319,66 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showSchedule(boolean visible){
-        scheduleOpen=visible;
-        render();scroll.scrollTo(0,0);
+    private boolean onBoard(){
+        return selectedTab==0&&centerPage==0&&!cardsOpen&&featuredId.isEmpty();
     }
 
-    private boolean feature(){
-        GameCalendar.Round round=currentRound(Instant.now());
-        java.util.List<JSONObject> games=round.ready;
-        if(games.isEmpty())return false;
-        int idx=0;
-        for(int i=0;i<games.size();i++)if(games.get(i).optString("game_id").equals(featuredId))idx=i;
-        final int index=idx,n=games.size();
-        JSONObject game=games.get(index);
-        nextChange=round.nextChange;
-        featuredId=game.optString("game_id");
-        content.setPadding(0,0,0,0);
-        new Broadcast(this).home(content,game,index,n,delta->{
-            featuredId=games.get((index+delta+n)%n).optString("game_id");
-            render();
-        },()->showSchedule(true),()->showCenter(1),()->openGame(game,Reliability.rank(game,games),n),
-            loading?"  ·  ↻":syncNote.startsWith("Offline")?"   ·   offline":syncNote.startsWith("Część")?"  ·  z pamięci":"",usesDefaultSchedule());
-        return true;
+    private void restoreBoardScroll(){
+        scroll.post(()->{if(onBoard())scroll.scrollTo(0,boardScroll);});
+    }
+
+    private void returnToBoard(){
+        centerPage=0;
+        cardsOpen=false;
+        featuredId="";
+        render();
+        restoreBoardScroll();
+    }
+
+    private void changePeriod(String key,String day){
+        weekKey=key;
+        dayKey=day;
+        boardScroll=0;
+        render();
+        scroll.scrollTo(0,0);
     }
 
     private void render() {
-        syncBackAction();
         content.removeAllViews();
         content.setPadding(0,Ui.dp(this,4),0,Ui.dp(this,20));
-        calendarStatus = null;
-        nextChange = null;
-        renderNavigation();
-        if (selectedTab==0 && centerPage>0) {
-            GameCalendar.Round round=currentRound(Instant.now());
-            nextChange=round.nextChange;
-            new RoundCenter(this,content,this::showCenter).render(centerPage,round.ready,
-                    this::openGame,playoffField,forecast==null ? 0 : forecast.optInt("season"));
-            return;
-        }
-        if(selectedTab==0&&!scheduleOpen&&feature())return;
-        if (selectedTab == 0) renderForecasts();
-        else if (selectedTab == 1) renderResults();
-        else if (selectedTab == PERFORMANCE_TAB) performancePanel.render(this, content, RecentSettlement.merge(performance, recentGames, Instant.now()), header, this::render);
+        nextChange=null;
+        if(selectedTab==0)renderFixtures();
+        else if(selectedTab==1)renderResults();
+        else if(selectedTab==PERFORMANCE_TAB)
+            performancePanel.render(this,content,RecentSettlement.merge(performance,recentGames,Instant.now()),header,this::render);
         else renderInformation();
-        if (!loading) {
-            status.setText(syncNote + (calendarStatus == null ? updateTimes() : calendarStatus));
-        }
+        syncBackAction();
+        renderNavigation();
+        if(!loading)status.setText(syncNote+updateTimes());
     }
 
     private void renderNavigation() {
         MatchDesign.fillTabs(this, navigation, selectedTab, tab -> {
-            if(tab==0&&selectedTab==0&&scheduleOpen&&centerPage==0)showSchedule(false);
-            else if (tab == selectedTab && centerPage==0) scroll.smoothScrollTo(0, 0);
+            if(tab==0&&selectedTab==0&&!onBoard())returnToBoard();
+            else if(tab==selectedTab)scroll.smoothScrollTo(0,0);
             else selectTab(tab);
         });
     }
 
     private void selectTab(int tab) {
-        if (tab < 0 || tab > 3 || (tab == selectedTab && centerPage==0)) return;
+        if(tab<0||tab>3)return;
+        if(tab==selectedTab){
+            if(tab==0&&!onBoard())returnToBoard();
+            return;
+        }
+        if(onBoard())boardScroll=scroll.getScrollY();
         centerPage=0;
-        scheduleOpen=false;
-        selectedTab = tab;
+        cardsOpen=false;
+        featuredId="";
+        selectedTab=tab;
         render();
-        scroll.scrollTo(0, 0);
+        if(onBoard())restoreBoardScroll();
+        else scroll.scrollTo(0,0);
     }
 
     private boolean usesDefaultSchedule() {
@@ -383,30 +391,66 @@ public class MainActivity extends Activity {
                 recentGames, now);
     }
 
-    private void renderForecasts() {
-        boolean standard = usesDefaultSchedule();
-        GameCalendar.Round round = currentRound(Instant.now());
-        nextChange = round.nextChange;
-        new LeaguePanels(this,content).cover(7,"NFL  PROGNOZY  GPT","TERMINARZ","Czas polski   /   Warszawa",103);
-        if (round.ready.isEmpty()) {
-            TextView zone=Ui.text(this,"Strefa kolejki   ·   Play-off   ›",16,Blitz.GOLD,true);
-            zone.setGravity(Gravity.CENTER);
-            zone.setMinHeight(Ui.dp(this,48));
-            zone.setOnClickListener(v -> showCenter(1));
-            content.addView(zone);
-            if (round.waiting.isEmpty()) {
-                content.addView(header);
-                calendarStatus = standard ? "Brak kolejnych spotkań w terminarzu." : "Brak kolejnych spotkań w tej prognozie.";
-                content.addView(Ui.text(this, standard
-                        ? "Gdy pojawią się nowe pary, zobaczysz je tutaj. Możesz też odświeżyć dane przyciskiem ↻."
-                        : "Odśwież prognozy lub wczytaj inny plik w zakładce Informacje.", 15, Ui.MUTED, false));
-            } else {
-                calendarStatus = "Terminarz · czekamy na prognozy.\nTypy pojawią się po pobraniu danych.";
-                matchSchedule.renderCalendar(this, content, round.waiting, header);
-            }
+    private void renderFixtures(){
+        KickoffAgenda agenda=new KickoffAgenda(currentRound(Instant.now()),forecast);
+        nextChange=agenda.nextChange;
+        KickoffAgenda.Week week=agenda.select(weekKey,featuredId);
+        if(week==null||!week.key.equals(weekKey)){
+            weekKey=week==null?"":week.key;
+            dayKey="";
+            boardScroll=0;
+        }
+        LocalDate day=week==null?null:week.validDay(dayKey);
+        if(day==null)dayKey="";
+        if(centerPage>0){
+            new RoundCenter(this,content,this::showCenter).render(centerPage,
+                    week==null?java.util.Collections.emptyList():week.ready,
+                    this::openGame,playoffField,week==null?(forecast==null?0:forecast.optInt("season")):week.season);
             return;
         }
-        matchSchedule.render(this, content, forecast, round.ready, round.waiting, this::openGame, this::render, header, () -> showCenter(1));
+        if(cardsOpen&&week!=null&&!week.ready.isEmpty()){
+            new LeaguePanels(this,content).cover(7,"NFL  PROGNOZY  GPT","PROGNOZY","Cała kolejka   /   czas polski",103);
+            matchSchedule.render(this,content,forecast,week.ready,week.waiting,this::openGame,this::render,header,()->showCenter(1));
+            return;
+        }
+        cardsOpen=false;
+        if(!featuredId.isEmpty()&&week!=null&&feature(week,day))return;
+        // A selected fixture may have started, moved, or been removed during an update.
+        featuredId="";
+        String sync=syncNote.startsWith("Offline")?"Offline":loading?"Odświeżanie…":
+                syncNote.startsWith("Część")?"Z pamięci":syncNote.startsWith("Z pliku")?"Z pliku":"Odśwież";
+        new FixtureBoard(this,content,agenda,week,day).render(
+            key->changePeriod(key,""),key->changePeriod(weekKey,key),
+            game->{
+                boardScroll=scroll.getScrollY();
+                featuredId=game.optString("game_id");
+                render();scroll.scrollTo(0,0);
+            },
+            ()->{
+                boardScroll=scroll.getScrollY();
+                cardsOpen=true;
+                render();scroll.scrollTo(0,0);
+            },()->showCenter(1),sync,()->{refreshOnline();render();});
+    }
+
+    private boolean feature(KickoffAgenda.Week week,LocalDate day){
+        java.util.List<JSONObject> games=week.gamesOn(day);
+        int n=games.size();
+        for(int i=0;i<n;i++){
+            JSONObject game=games.get(i);
+            if(!game.optString("game_id").equals(featuredId))continue;
+            final int index=i;
+            Runnable analysis=week.ready.contains(game)
+                    ?()->openGame(game,Reliability.rank(game,week.ready),week.ready.size()):null;
+            content.setPadding(0,0,0,0);
+            new Broadcast(this).home(content,game,index,n,delta->{
+                featuredId=games.get((index+delta+n)%n).optString("game_id");
+                render();
+            },this::returnToBoard,()->showCenter(1),analysis,
+                loading?"  ·  ↻":syncNote.startsWith("Offline")?"   ·   offline":syncNote.startsWith("Część")?"  ·  z pamięci":"",usesDefaultSchedule());
+            return true;
+        }
+        return false;
     }
 
     public static String playoffLabel(String type) {
@@ -750,7 +794,7 @@ public class MainActivity extends Activity {
         conn.setUseCaches(false);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.12.0");
+        conn.setRequestProperty("User-Agent", "NFLForecastLab/0.13.0");
         try {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             return read(conn.getInputStream());
@@ -818,6 +862,9 @@ public class MainActivity extends Activity {
             if (imported!=null) getPreferences(MODE_PRIVATE).edit().putString(PrivateVotes.CACHE,imported.toString()).apply();
             getPreferences(MODE_PRIVATE).edit().putString("forecast_json", next.toString()).putString("forecast_origin","file").apply();
             selectedTab = 0;
+            weekKey=dayKey=featuredId="";
+            boardScroll=0;
+            cardsOpen=false;
             syncNote = "Z pliku · ";
             render();
             scroll.scrollTo(0, 0);

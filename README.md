@@ -12,6 +12,13 @@ Po pierwszej udanej publikacji pobierz [podpisany APK](https://github.com/marcin
 
 Plik `SHA256SUMS.txt` przy wydaniu służy do sprawdzenia pobranego pliku. Workflow `Build Android APK` przygotowuje wyłącznie wersję testową z osobnym podpisem.
 
+## Wersja 0.13.0
+
+- **Mecze** otwierają terminarz nadchodzących spotkań. Zobacz liczbę meczów w kolejce i w poszczególnych dniach. Kafelek dnia filtruje listę, a „Cała” przywraca widok kolejki. Strzałki zmieniają kolejkę w zakresie dostępnym w źródle. Zakończone mecze znajdziesz w Wynikach.
+- Dni i godziny odpowiadają strefie Europe/Warsaw, również na przełomie roku. Jeżeli źródło podaje tylko datę, aplikacja zachowuje ją bez dopisywania godziny.
+- Wybierz parę drużyn, żeby przejść do widoku z zawodnikami. Przesuwaj palcem między meczami z wybranego okresu. Wstecz lub zakładka Mecze przywracają miejsce na liście. Powiadomienia nadal otwierają wskazane spotkanie.
+- **Karty i ranking** zawierają pełny przegląd prognoz z filtrami dla danej kolejki. Spotkania bez prognozy pokazują parę, termin i dostępne informacje o stadionie. Po publikacji zgodnej prognozy odblokują się typ i analiza.
+
 ## Wersja 0.12.0
 
 - Każdy z 32 klubów ma dwie ilustracje zawodnika w kasku i koszulce drużyny. Goście stoją po lewej w jasnym stroju, gospodarze po prawej w klubowych barwach. Wizerunki są umowne i dostępne offline. Nie przedstawiają potwierdzonych składów ani wariantu stroju wybranego na dany dzień.
